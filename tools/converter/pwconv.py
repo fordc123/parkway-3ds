@@ -84,8 +84,74 @@ def yaz0_decompress(data: bytes) -> bytes:
     return bytes(out)
 
 
+def lz_decompress(data: bytes) -> bytes:
+    """Decompress Nintendo LZ77 type 0x10 or LZ11 (type 0x11) data.
+
+    Both are public, widely documented formats. The header is one type byte
+    and a 24-bit little-endian size; a size of 0 means a 32-bit size follows.
+    """
+    kind = data[0]
+    if kind not in (0x10, 0x11):
+        raise ValueError("not LZ10/LZ11 data")
+    size = data[1] | data[2] << 8 | data[3] << 16
+    src = 4
+    if size == 0:
+        size = struct.unpack_from("<I", data, 4)[0]
+        src = 8
+    out = bytearray()
+    while len(out) < size:
+        flags = data[src]
+        src += 1
+        for bit in range(7, -1, -1):
+            if len(out) >= size:
+                break
+            if not flags & (1 << bit):
+                out.append(data[src])
+                src += 1
+                continue
+            b0 = data[src]
+            if kind == 0x10:
+                n = (b0 >> 4) + 3
+                dist = ((b0 & 0x0F) << 8 | data[src + 1]) + 1
+                src += 2
+            else:
+                ind = b0 >> 4
+                if ind == 0:
+                    n = ((b0 & 0x0F) << 4 | data[src + 1] >> 4) + 0x11
+                    dist = ((data[src + 1] & 0x0F) << 8 | data[src + 2]) + 1
+                    src += 3
+                elif ind == 1:
+                    n = ((b0 & 0x0F) << 12 | data[src + 1] << 4 | data[src + 2] >> 4) + 0x111
+                    dist = ((data[src + 2] & 0x0F) << 8 | data[src + 3]) + 1
+                    src += 4
+                else:
+                    n = ind + 1
+                    dist = ((b0 & 0x0F) << 8 | data[src + 1]) + 1
+                    src += 2
+            start = len(out) - dist
+            if start < 0:
+                raise ValueError("corrupt LZ back-reference")
+            for i in range(n):
+                out.append(out[start + i])
+    return bytes(out[:size])
+
+
+def looks_lz(data: bytes) -> bool:
+    """LZ has no real magic, so only call it LZ if it decodes to a known type."""
+    if len(data) < 8 or data[0] not in (0x10, 0x11):
+        return False
+    try:
+        return identify(lz_decompress(data)[:16]) != "unknown"
+    except (ValueError, IndexError, struct.error):
+        return False
+
+
 def maybe_decompress(data: bytes) -> bytes:
-    return yaz0_decompress(data) if data[:4] == b"Yaz0" else data
+    if data[:4] == b"Yaz0":
+        return yaz0_decompress(data)
+    if looks_lz(data):
+        return lz_decompress(data)
+    return data
 
 
 def u8_list(data: bytes):
@@ -139,7 +205,13 @@ def cmd_inventory(args):
                         inner = identify(yaz0_decompress(f.read())[:16])
                     except (ValueError, IndexError):
                         inner = "corrupt"
-            if kind in ("u8", "yaz0") and (inner in (None, "u8")):
+            elif kind == "unknown" and head[:1] in (b"\x10", b"\x11"):
+                with open(p, "rb") as f:
+                    blob = f.read()
+                if looks_lz(blob):
+                    kind = "lz11" if blob[0] == 0x11 else "lz10"
+                    inner = identify(lz_decompress(blob)[:16])
+            if kind in ("u8", "yaz0", "lz11", "lz10") and (inner in (None, "u8")):
                 with open(p, "rb") as f:
                     try:
                         for _, off, sz in u8_list(f.read()):
