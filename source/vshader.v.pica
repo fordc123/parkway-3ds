@@ -1,0 +1,55 @@
+; Placeholder vertex shader: transforms position and applies one
+; directional light with an ambient floor. Output colour = baseColor * light.
+
+; Uniforms
+.fvec projection[4], modelView[4]
+.fvec baseColor, lightDir
+
+; Constants
+.constf myconst(0.0, 1.0, 0.35, 0.0)
+.alias  zeros   myconst.xxxx
+.alias  ones    myconst.yyyy
+.alias  ambient myconst.zzzz
+
+; Outputs
+.out outpos position
+.out outclr color
+
+; Inputs
+.alias inpos v0
+.alias innrm v1
+
+.proc main
+    ; r0 = (inpos.xyz, 1)
+    mov r0.xyz, inpos
+    mov r0.w,   ones
+
+    ; r1 = modelView * r0
+    dp4 r1.x, modelView[0], r0
+    dp4 r1.y, modelView[1], r0
+    dp4 r1.z, modelView[2], r0
+    dp4 r1.w, modelView[3], r0
+
+    ; outpos = projection * r1
+    dp4 outpos.x, projection[0], r1
+    dp4 outpos.y, projection[1], r1
+    dp4 outpos.z, projection[2], r1
+    dp4 outpos.w, projection[3], r1
+
+    ; r2 = normal in view space (uniform scale only)
+    mov r4.xyz, innrm
+    mov r4.w,   zeros
+    dp3 r2.x, modelView[0], r4
+    dp3 r2.y, modelView[1], r4
+    dp3 r2.z, modelView[2], r4
+
+    ; r3.x = clamp(ambient + max(0, dot(lightDir, n)), 0, 1)
+    dp3 r3.x, lightDir, r2
+    max r3.x, zeros, r3.x
+    add r3.x, ambient, r3.x
+    min r3.x, ones, r3.x
+
+    mul outclr.xyz, baseColor, r3.xxxx
+    mov outclr.w, ones
+    end
+.end
