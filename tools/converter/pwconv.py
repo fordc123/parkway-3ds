@@ -1,0 +1,222 @@
+#!/usr/bin/env python3
+"""Parkway converter.
+
+Runs on your own PC. It reads files you extracted from your own disc with
+Dolphin (right-click the game > Properties > Filesystem > Extract Entire Disc)
+and writes an asset pack for your SD card. It never downloads or ships game
+data, and its output must not be shared.
+
+Commands:
+  inventory <extracted_dir> [--out inventory.json]
+      Identify every file by its header and summarise what the disc holds.
+  list <file>
+      List the contents of a U8 archive (Yaz0-compressed or not).
+  pack <manifest.json> <out.pk>
+      Build a pack from files named in a manifest (paths relative to the
+      manifest's "root"). Copy out.pk to sdmc:/3ds/parkway/data/ on your SD.
+"""
+import argparse
+import json
+import os
+import struct
+import sys
+from collections import Counter, defaultdict
+
+PACK_VERSION = 1
+PACK_NAME_LEN = 56
+
+MAGICS = [
+    (b"Yaz0", "yaz0"),
+    (b"\x55\xAA\x38\x2D", "u8"),
+    (b"bres", "brres"),
+    (b"RSTM", "brstm"),
+    (b"RWSD", "brwsd"),
+    (b"RSAR", "brsar"),
+    (b"THP\x00", "thp"),
+    (b"\x00\x20\xAF\x30", "tpl"),
+    (b"MESGbmg1", "bmg"),
+    (b"RLYT", "brlyt"),
+    (b"RLAN", "brlan"),
+    (b"REFF", "breff"),
+    (b"REFT", "breft"),
+    (b"RFNT", "brfnt"),
+]
+
+
+def identify(head: bytes) -> str:
+    for magic, name in MAGICS:
+        if head.startswith(magic):
+            return name
+    return "unknown"
+
+
+def yaz0_decompress(data: bytes) -> bytes:
+    """Decompress Yaz0 data (a public, widely documented LZ format)."""
+    if data[:4] != b"Yaz0":
+        raise ValueError("not Yaz0 data")
+    size = struct.unpack_from(">I", data, 4)[0]
+    out = bytearray()
+    src = 16
+    while len(out) < size:
+        code = data[src]
+        src += 1
+        for bit in range(7, -1, -1):
+            if len(out) >= size:
+                break
+            if code & (1 << bit):
+                out.append(data[src])
+                src += 1
+            else:
+                b1, b2 = data[src], data[src + 1]
+                src += 2
+                dist = ((b1 & 0x0F) << 8 | b2) + 1
+                n = b1 >> 4
+                if n == 0:
+                    n = data[src] + 0x12
+                    src += 1
+                else:
+                    n += 2
+                start = len(out) - dist
+                if start < 0:
+                    raise ValueError("corrupt Yaz0 back-reference")
+                for i in range(n):
+                    out.append(out[start + i])
+    return bytes(out)
+
+
+def maybe_decompress(data: bytes) -> bytes:
+    return yaz0_decompress(data) if data[:4] == b"Yaz0" else data
+
+
+def u8_list(data: bytes):
+    """Yield (path, offset, size) for each file in a U8 archive."""
+    data = maybe_decompress(data)
+    if data[:4] != b"\x55\xAA\x38\x2D":
+        raise ValueError("not a U8 archive")
+    root_off = struct.unpack_from(">I", data, 4)[0]
+    node_count = struct.unpack_from(">I", data, root_off + 8)[0]
+    str_base = root_off + node_count * 12
+
+    def name_at(off):
+        end = data.index(b"\x00", str_base + off)
+        return data[str_base + off:end].decode("shift_jis", errors="replace")
+
+    stack = []  # (end_index, path)
+    path = ""
+    for i in range(1, node_count):
+        while stack and i >= stack[-1][0]:
+            stack.pop()
+            path = stack[-1][1] if stack else ""
+        word, a, b = struct.unpack_from(">III", data, root_off + i * 12)
+        is_dir = word >> 24
+        name = name_at(word & 0xFFFFFF)
+        full = f"{path}/{name}" if path else name
+        if is_dir:
+            stack.append((b, full))
+            path = full
+        else:
+            yield full, a, b
+
+
+def cmd_inventory(args):
+    root = os.path.abspath(args.extracted_dir)
+    by_type = Counter()
+    bytes_by_type = Counter()
+    nested = Counter()
+    files = []
+    for dirpath, _, names in os.walk(root):
+        for n in sorted(names):
+            p = os.path.join(dirpath, n)
+            rel = os.path.relpath(p, root)
+            size = os.path.getsize(p)
+            with open(p, "rb") as f:
+                head = f.read(16)
+            kind = identify(head)
+            inner = None
+            if kind == "yaz0":
+                with open(p, "rb") as f:
+                    try:
+                        inner = identify(yaz0_decompress(f.read())[:16])
+                    except (ValueError, IndexError):
+                        inner = "corrupt"
+            if kind in ("u8", "yaz0") and (inner in (None, "u8")):
+                with open(p, "rb") as f:
+                    try:
+                        for _, off, sz in u8_list(f.read()):
+                            pass
+                        nested[rel] += 1
+                    except (ValueError, IndexError, struct.error):
+                        pass
+            by_type[kind if inner is None else f"{kind}:{inner}"] += 1
+            bytes_by_type[kind if inner is None else f"{kind}:{inner}"] += size
+            files.append({"path": rel, "size": size, "type": kind, "inner": inner})
+
+    print(f"{len(files)} files under {root}")
+    for kind, count in by_type.most_common():
+        print(f"  {kind:<14} {count:6d} files  {bytes_by_type[kind] / 1e6:9.1f} MB")
+    with open(args.out, "w") as f:
+        json.dump({"root": root, "files": files}, f, indent=1)
+    print(f"Wrote {args.out}. Keep it on your PC; it lists your disc's files.")
+
+
+def cmd_list(args):
+    with open(args.file, "rb") as f:
+        data = f.read()
+    for path, off, size in u8_list(data):
+        print(f"{size:10d}  {path}")
+
+
+def write_pack(entries, out_path):
+    """entries: list of (name, bytes)."""
+    header = struct.pack("<4sII", b"PWPK", PACK_VERSION, len(entries))
+    table_size = len(entries) * (PACK_NAME_LEN + 8)
+    offset = len(header) + table_size
+    table = bytearray()
+    for name, blob in entries:
+        raw = name.encode("utf-8")
+        if len(raw) >= PACK_NAME_LEN:
+            raise ValueError(f"name too long for pack: {name}")
+        table += raw.ljust(PACK_NAME_LEN, b"\x00") + struct.pack("<II", offset, len(blob))
+        offset += len(blob)
+    with open(out_path, "wb") as f:
+        f.write(header)
+        f.write(table)
+        for _, blob in entries:
+            f.write(blob)
+
+
+def cmd_pack(args):
+    with open(args.manifest) as f:
+        manifest = json.load(f)
+    root = manifest["root"]
+    entries = []
+    for item in manifest["entries"]:
+        with open(os.path.join(root, item["source"]), "rb") as f:
+            blob = f.read()
+        if item.get("decompress"):
+            blob = maybe_decompress(blob)
+        entries.append((item["name"], blob))
+    write_pack(entries, args.out)
+    print(f"Wrote {len(entries)} entries to {args.out}")
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    p = sub.add_parser("inventory")
+    p.add_argument("extracted_dir")
+    p.add_argument("--out", default="inventory.json")
+    p.set_defaults(func=cmd_inventory)
+    p = sub.add_parser("list")
+    p.add_argument("file")
+    p.set_defaults(func=cmd_list)
+    p = sub.add_parser("pack")
+    p.add_argument("manifest")
+    p.add_argument("out")
+    p.set_defaults(func=cmd_pack)
+    args = ap.parse_args(argv)
+    args.func(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
