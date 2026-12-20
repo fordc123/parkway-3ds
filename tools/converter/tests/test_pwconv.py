@@ -91,5 +91,23 @@ class PackTests(unittest.TestCase):
         self.assertEqual((name, blob[off:off + size]), (b"one", b"abc"))
 
 
+class InventoryTests(unittest.TestCase):
+    def test_unknown_files_record_ext_and_magic(self):
+        import json
+        with tempfile.TemporaryDirectory() as d:
+            src = os.path.join(d, "disc")
+            os.makedirs(src)
+            with open(os.path.join(src, "a.pac"), "wb") as f:
+                f.write(b"ABCD" + b"\x00" * 12)
+            with open(os.path.join(src, "b.brres"), "wb") as f:
+                f.write(b"bres" + b"\x00" * 12)
+            out = os.path.join(d, "inv.json")
+            pwconv.main(["inventory", src, "--out", out])
+            files = {x["path"]: x for x in json.load(open(out))["files"]}
+        self.assertEqual(files["a.pac"]["type"], "unknown")
+        self.assertEqual((files["a.pac"]["ext"], files["a.pac"]["magic"]), (".pac", "41424344"))
+        self.assertEqual(files["b.brres"]["type"], "brres")
+
+
 if __name__ == "__main__":
     unittest.main()

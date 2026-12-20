@@ -149,11 +149,23 @@ def cmd_inventory(args):
                         pass
             by_type[kind if inner is None else f"{kind}:{inner}"] += 1
             bytes_by_type[kind if inner is None else f"{kind}:{inner}"] += size
-            files.append({"path": rel, "size": size, "type": kind, "inner": inner})
+            ext = os.path.splitext(n)[1].lower() or "(none)"
+            files.append({"path": rel, "size": size, "type": kind, "inner": inner,
+                          "ext": ext, "magic": head[:4].hex()})
 
     print(f"{len(files)} files under {root}")
     for kind, count in by_type.most_common():
         print(f"  {kind:<14} {count:6d} files  {bytes_by_type[kind] / 1e6:9.1f} MB")
+    unknown = defaultdict(lambda: [0, 0])
+    for item in files:
+        if item["type"] == "unknown":
+            key = (item["ext"], item["magic"])
+            unknown[key][0] += 1
+            unknown[key][1] += item["size"]
+    if unknown:
+        print("Unrecognised files, by extension and first 4 bytes (largest first):")
+        for (ext, magic), (count, size) in sorted(unknown.items(), key=lambda kv: -kv[1][1])[:20]:
+            print(f"  {ext:<10} {magic:<8} {count:6d} files  {size / 1e6:9.1f} MB")
     with open(args.out, "w") as f:
         json.dump({"root": root, "files": files}, f, indent=1)
     print(f"Wrote {args.out}. Keep it on your PC; it lists your disc's files.")
