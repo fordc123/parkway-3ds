@@ -1,0 +1,22 @@
+# Build output
+build/
+*.3dsx
+*.elf
+*.smdh
+*.map
+*.cia
+__pycache__/
+*.pyc
+
+# Never commit game data. Disc images, extracted files and converted packs
+# stay on your own computer and SD card.
+*.wbfs
+*.iso
+*.rvz
+*.wia
+*.gcz
+*.nkit.*
+*.pk
+extracted/
+packs/
+inventory.json
