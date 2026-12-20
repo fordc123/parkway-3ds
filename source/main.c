@@ -77,7 +77,7 @@ int main(void) {
         printf("\x1b[3;1H%s\n", phase_text(state.phase));
         printf("\x1b[4;1HTime %4.1fs  Stamina %3d%%   \n", state.time_left, (int)(state.stamina * 100));
         printf("\x1b[5;1HDistance %5.2fm   \n", chase_distance(&state));
-        printf("\x1b[8;1HCPU   %5.2f ms (logic %4.2f)   \n", cpu_ms, logic_ms);
+        printf("\x1b[8;1HCPU   %5.2f ms (logic %5.1f us)   \n", cpu_ms, logic_ms * 1000.0f);
         printf("\x1b[9;1HGPU   %5.2f ms   \n", gpu_ms);
         printf("\x1b[10;1HWorst %5.2f ms  gate 28.00   \n", worst_ms);
         printf("\x1b[11;1H%s CPU %s  \n", worst_ms <= 28.0f ? "PASS" : "OVER", fast ? "804MHz" : "268MHz");
