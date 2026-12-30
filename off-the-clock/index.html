@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Off the Clock</title>
+<meta name="claude:search" content="Off the Clock is an open-world driving and mayhem game with retro low-poly graphics, played in the browser with touch controls, keyboard or gamepad. You are Ben Raque, loose in the seaside town of Port Vesper with no missions and no story: take cars, hit ramps, drive a taxi, dodge the police and hunt for lost aviators. A 3D free roam sandbox with a chunky early console look.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Extra+Condensed:wght@600;800;900&family=Silkscreen&display=swap">
+<style>
+:root{color-scheme:light;--card:#f3cf6b;--ink:#1c1916;--red:#c8281e;--paper:#fff6dd;--big:"Saira Extra Condensed","Arial Narrow",Impact,sans-serif;--px:Silkscreen,"Courier New",monospace}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%;overflow:hidden;background:#1c1916;color:var(--ink);font:600 18px/1.35 var(--big);overscroll-behavior:none}
+body{position:fixed;inset:0;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#view{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated;display:block}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer;border:0}
+:focus-visible{outline:3px solid #fff;outline-offset:2px}
+
+/* Punch card */
+.card{background:var(--card);color:var(--ink);clip-path:polygon(0 0,calc(100% - 34px) 0,100% 34px,100% 100%,0 100%)}
+#menu{position:absolute;inset:0;display:flex;align-items:center;padding:16px clamp(16px,5vw,72px);overflow-y:auto;touch-action:pan-y}
+#menu .card{width:min(400px,46vw);padding:22px 24px 0;margin:auto 0}
+h1{font:900 clamp(56px,11.5vw,104px)/.8 var(--big);margin:0 0 14px;letter-spacing:-.01em;text-transform:uppercase}
+#menu p{margin:0 0 16px;font-size:20px;line-height:1.25;max-width:32ch}
+.go{display:block;width:100%;min-height:58px;background:var(--red);color:#fff;font:800 28px/1 var(--big);padding:12px 16px;text-align:left}
+.go:hover{background:#a81f17}.go:active{transform:translateY(2px)}.go:disabled{opacity:.5}
+.sub{display:flex;gap:18px;margin-top:4px}
+.sub button{background:none;min-height:44px;padding:0;text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:2px}
+.holes{display:flex;justify-content:space-between;margin:14px -24px 0;padding:9px 24px;background:var(--ink)}
+.holes i{width:9px;height:17px;background:var(--card)}.holes i:nth-child(3n+2),.holes i:nth-child(7n){opacity:.18}
+dl{display:grid;grid-template-columns:auto 1fr;gap:3px 14px;margin:6px 0 4px;font-size:17px;line-height:1.25}
+dt{font-weight:800}dd{margin:0}
+#loading{position:absolute;left:0;right:0;bottom:14px;text-align:center;color:#fff}
+
+/* HUD */
+#hud{position:absolute;inset:0;pointer-events:none;color:#fff;font:400 15px/1 var(--px);text-shadow:2px 2px 0 #000}
+#hud [data-k],#hud .z,#pausebtn{pointer-events:auto;touch-action:none}
+#tl{position:absolute;left:12px;top:12px;display:flex;gap:10px}
+#mini{width:118px;height:118px;border:3px solid var(--ink);outline:2px solid var(--card);image-rendering:pixelated;background:#2b7488}
+#clock{font-size:20px}
+#tr{position:absolute;right:12px;top:12px;display:grid;justify-items:end;gap:7px}
+#trow{display:flex;align-items:center;gap:12px}
+#cash{font-size:22px;color:#ffe08a}
+#pausebtn{width:44px;height:44px;background:var(--ink);border:2px solid var(--card);display:grid;place-items:center;padding:0}
+#pausebtn::before{content:"";width:14px;height:16px;border:solid var(--card);border-width:0 5px}
+.bar{height:12px;width:148px;background:#000a;border:2px solid #000;outline:1px solid #fff8;position:relative}
+.bar::after{content:"";position:absolute;inset:0;width:var(--v,100%);background:#e9e2cf}
+#hpbar::after{background:#e2463a}#hpbar.low{animation:bl .5s steps(2) infinite}
+#heat{display:none;gap:4px}#heat.on{display:flex}#heat i{width:26px;height:12px;background:#000a;border:2px solid #000}
+#heat i.lit:nth-child(odd){background:#ff3a2c;animation:bl .56s steps(2) infinite}#heat i.lit:nth-child(even){background:#3a7bff;animation:bl .56s .28s steps(2) infinite}#heat.cool i{animation-duration:1.6s!important;opacity:.75}
+@keyframes bl{50%{filter:brightness(.45)}}
+#weapon{background:#000a;color:#fff;border:2px solid #000;min-height:44px;padding:0 12px;display:flex;align-items:center;gap:8px;font:400 14px/1 var(--px);text-shadow:none}
+#wammo{color:#ffe08a}
+.car #weapon,.car #cross{display:none!important}
+#dash{display:none;text-align:right}.car #dash{display:grid;justify-items:end;gap:6px;background:#1c1916a8;padding:8px}
+#speed{font-size:30px}#dash small{font-size:13px}
+#cond{width:100px;height:9px}
+#cross{position:absolute;left:50%;top:50%;width:14px;height:14px;margin:-7px;display:none;background:linear-gradient(#fff,#fff) 50%/2px 100% no-repeat,linear-gradient(#fff,#fff) 50%/100% 2px no-repeat;mix-blend-mode:difference}#cross.on{display:block}
+#zone{position:absolute;left:0;right:0;top:19%;text-align:center;font:900 clamp(34px,6vw,56px)/1 var(--big);text-shadow:3px 3px 0 #000;opacity:0}
+#zone.on{animation:zn 3.4s ease-out}@keyframes zn{0%{opacity:0;transform:translateX(-24px)}10%,75%{opacity:1;transform:none}100%{opacity:0}}
+#toast{position:absolute;left:50%;bottom:26%;transform:translateX(-50%);background:var(--ink);color:var(--card);font:600 19px/1.2 var(--big);padding:8px 14px;opacity:0;transition:opacity .15s;max-width:min(76vw,420px);width:max-content;text-align:center;pointer-events:none;z-index:4}
+#toast.on{opacity:1}
+#prompt{position:absolute;left:50%;top:62%;transform:translateX(-50%);font-size:18px;white-space:pre}
+#over{position:absolute;inset:0;display:none;place-items:center;pointer-events:none}#over.on{display:grid}
+#stamp{font:900 clamp(60px,14vw,150px)/.9 var(--big);text-transform:uppercase;color:var(--red);border:.09em solid;padding:.06em .2em;transform:rotate(-8deg);background:#fff6ddd9;animation:st .22s ease-in}
+@keyframes st{from{transform:rotate(-8deg) scale(2.4);opacity:0}}
+
+/* Touch controls */
+.z{position:absolute;top:0;bottom:0}#stickzone{left:0;width:42%;top:34%}#lookzone{right:0;left:0}
+.touch #lookzone{left:42%}
+#stick,.b{display:none}
+.touch #stick{display:block;position:absolute;left:104px;top:calc(100% - 104px);width:124px;height:124px;margin:-62px;border-radius:50%;background:#1c191666;border:3px solid #fff7;pointer-events:none}
+#nub{position:absolute;inset:30px;border-radius:50%;background:#fff6ddcc;border:3px solid var(--ink)}#stick.on{border-color:var(--card)}
+.touch .b{display:grid;place-items:center;position:absolute;background:#1c1916a8;color:#fff;border:3px solid #fff9;border-radius:50%;width:68px;height:68px;font:400 14px/1 var(--px);text-shadow:none;padding:0}
+.touch .b.dn{background:var(--card);color:var(--ink);border-color:var(--ink)}
+.touch .foot{right:var(--r);bottom:var(--b)}.touch .drive{right:var(--r);bottom:var(--b)}
+.touch .hide,.touch .car .foot,.touch :not(.car)>.drive{display:none}
+.touch #hud.car .drive{display:grid}
+.touch #firebtn{width:88px;height:88px;background:#c8281ecc}
+.touch #usebtn{background:var(--card);color:var(--ink);border-color:var(--ink)}
+.touch .pedal{border-radius:10px;background:repeating-linear-gradient(#1c1916cc 0 9px,#3b352ecc 9px 13px)}
+.touch #gasbtn{width:78px;height:122px}.touch #brakebtn{width:92px;height:78px}
+.touch .pedal span{background:var(--ink);padding:5px 6px}.touch .pedal.dn span{background:none}
+.touch .sq{border-radius:10px;width:62px;height:46px;font-size:13px}
+.touch .lr{left:var(--l);right:auto;bottom:30px;width:84px;height:92px;border-radius:12px;font-size:30px}
+.touch #hud:not(.arrows) .lr{display:none}.touch .car.arrows #stick,.touch .car.arrows #stickzone{display:none}
+
+/* Pause */
+#pause{position:absolute;inset:0;background:var(--card);overflow-y:auto;touch-action:pan-y;padding:16px clamp(16px,4vw,48px) 28px}
+#pcols{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:28px;max-width:1240px;margin:auto}
+#pause h2{font:900 46px/.9 var(--big);margin:0 0 12px;text-transform:uppercase}
+#bigmap{max-width:100%;max-height:calc(100dvh - 90px);display:block;border:3px solid var(--ink)}
+.key{display:flex;flex-wrap:wrap;gap:4px 16px;margin:8px 0 0;font-size:17px}.key b{display:inline-grid;place-items:center;width:20px;height:20px;color:#fff;font-size:15px;margin-right:5px;vertical-align:-3px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:16px;min-height:46px;border-bottom:2px solid #1c191633}
+.row input[type=range]{width:46%;accent-color:var(--red);height:44px;touch-action:none}.row select{background:var(--paper);border:2px solid var(--ink);min-height:38px;padding:0 8px;border-radius:0;font-size:18px}
+.row input[type=checkbox]{width:26px;height:26px;accent-color:var(--red)}
+#stats{display:flex;gap:26px;margin:0 0 12px}#stats b{display:block;font:900 32px/1 var(--big)}
+@media(max-width:700px) and (orientation:portrait){
+  #menu{align-items:flex-end;padding:0}#menu .card{width:100%;margin:auto 0 0;padding:18px 20px 0}.holes{margin:10px -20px 0;padding:8px 20px}h1{font-size:76px;margin-bottom:8px}#menu p{margin-bottom:12px}
+  #pcols{grid-template-columns:minmax(0,1fr)}#toast{bottom:40%}#mini{width:104px;height:104px}#stickzone{top:46%!important}.touch #stick{left:88px}
+  .touch .sq[data-k=radio]{--r:20px!important;--b:212px!important}.touch .sq[data-k=horn]{--r:92px!important;--b:192px!important}
+  .touch .lr{width:70px}.touch .lr[data-k=right]{--l:98px!important}
+}
+@media(max-height:430px){h1{font-size:62px;margin-bottom:8px}#menu{padding-block:8px}#menu .card{padding-top:14px}#menu p{font-size:18px;margin-bottom:10px}.go{min-height:50px;font-size:25px}.holes{margin-top:6px;padding-block:6px}#mini{width:104px;height:104px}#toast{bottom:8%}}
+@media(prefers-reduced-motion:reduce){*{animation-duration:.01s!important;transition:none!important}#zone.on{animation-duration:3.4s!important}}
+</style>
+</head>
+<body>
+<canvas id="view" aria-label="Game view"></canvas>
+<div id="loading">Building Port Vesper&hellip;</div>
+
+<main id="menu">
+  <div class="card">
+    <h1>Off the Clock</h1>
+    <p>Ben Raque has the day off. No missions, no story, one whole town.</p>
+    <button class="go" id="play" disabled>Clock out</button>
+    <div class="sub"><button id="help" aria-expanded="false" aria-controls="controls">Controls</button><button id="full">Full screen</button></div>
+    <div id="controls" hidden>
+      <dl><dt>Touch</dt><dd>Left thumb moves or steers. Drag the right side to look. Buttons do the rest.</dd>
+      <dt>Keys</dt><dd>WASD move and drive, mouse look, click attack, Shift run, Space jump or handbrake, F get in or out, Q weapon, H horn, R radio, Esc map</dd>
+      <dt>Pad</dt><dd>Sticks and triggers, Y get in or out, A jump</dd></dl>
+    </div>
+    <div class="holes" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  </div>
+</main>
+
+<div id="hud" hidden>
+  <div class="z" id="lookzone"></div><div class="z" id="stickzone"></div>
+  <div id="tl"><canvas id="mini" aria-label="Minimap"></canvas><span id="clock"></span></div>
+  <div id="tr">
+    <div id="trow"><span id="cash"></span><button id="pausebtn" aria-label="Pause and map"></button></div>
+    <div class="bar" id="hpbar" role="img" aria-label="Health"></div>
+    <div id="heat" role="img" aria-label="Police heat"><i id="h0"></i><i id="h1"></i><i id="h2"></i><i id="h3"></i><i id="h4"></i></div>
+    <button id="weapon" data-k="swap"><span id="wname"></span><span id="wammo"></span></button>
+    <div id="dash"><div><span id="speed"></span> <small>km/h</small></div><div class="bar" id="cond" role="img" aria-label="Car condition"></div></div>
+  </div>
+  <div id="cross"></div><div id="zone"></div><div id="prompt"></div>
+  <div id="stick"><div id="nub"></div></div>
+  <button class="b foot" id="firebtn" data-k="fire" style="--r:22px;--b:24px">HIT</button>
+  <button class="b foot" data-k="jump" style="--r:122px;--b:20px">JUMP</button>
+  <button class="b foot" data-k="run" style="--r:104px;--b:102px">RUN</button>
+  <button class="b foot hide" id="usebtn" data-k="use" style="--r:22px;--b:128px">GET IN</button>
+  <button class="b drive pedal" id="gasbtn" data-k="gas" style="--r:20px;--b:22px"><span>GAS</span></button>
+  <button class="b drive pedal" id="brakebtn" data-k="brake" style="--r:112px;--b:22px"><span>BRAKE</span></button>
+  <button class="b drive" data-k="hand" style="--r:120px;--b:112px">DRIFT</button>
+  <button class="b drive sq" data-k="use" style="--r:20px;--b:156px">EXIT</button>
+  <button class="b drive sq" data-k="horn" style="--r:216px;--b:22px">HORN</button>
+  <button class="b drive sq" data-k="radio" style="--r:216px;--b:78px">RADIO</button>
+  <button class="b drive lr" data-k="left" style="--l:20px" aria-label="Steer left">&lt;</button>
+  <button class="b drive lr" data-k="right" style="--l:114px" aria-label="Steer right">&gt;</button>
+</div>
+<div id="toast" role="status"></div>
+<div id="over"><div id="stamp"></div></div>
+
+<section id="pause" hidden>
+  <div id="pcols">
+    <div><canvas id="bigmap" aria-label="Map of Port Vesper"></canvas>
+      <div class="key"><span><b style="background:#c8281e"></b>Ben</span><span><b style="background:#d8431f">R</b>Respray, clears heat</span><span><b style="background:#0f7a6c">C</b>Clinic</span><span><b style="background:#1e3a6b">P</b>Police</span><span><b style="background:#ff7a3c"></b>Weapon</span></div></div>
+    <div><h2>On a break</h2>
+      <div id="stats"><span><b id="sCash"></b>Cash</span><span><b id="sAvi"></b>Lost aviators</span><span><b id="sAir"></b>Best air</span></div>
+      <button class="go" id="resume">Back to it</button>
+      <label class="row">Look speed <input id="oSens" type="range" min=".4" max="2.2" step=".1"></label>
+      <label class="row">Touch steering <select id="oSteer"><option value="stick">Thumbstick</option><option value="arrows">Arrows</option></select></label>
+      <label class="row">Pixels <select id="oPixel"><option value="160">Chunky</option><option value="240">Classic</option><option value="400">Sharper</option></select></label>
+      <label class="row">Effects volume <input id="oSfx" type="range" min="0" max="1" step=".05"></label>
+      <label class="row">Radio volume <input id="oMusic" type="range" min="0" max="1" step=".05"></label>
+      <label class="row">Invert look <input id="oInvert" type="checkbox"></label>
+    </div>
+  </div>
+</section>
+<script src="js/three.min.js"></script>
+<script src="js/core.js"></script>
+<script src="js/world.js"></script>
+<script src="js/models.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/game.js"></script>
+<script src="js/ui.js"></script>
+</body>
+</html>
