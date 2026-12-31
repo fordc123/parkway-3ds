@@ -416,10 +416,11 @@ const W = (() => {
     gb(x, z, 'corr').box(x - a, y, z - b, x + a, y + 2.6, z + b, col, { uv: 2 });
     if (!level) box(x - a, z - b, x + a, z + b, y + 2.6); else { const c = colsAt(x, z).find(c => Math.abs(c.x0 - x + a) < .01 && Math.abs(c.z0 - z + b) < .01); if (c) c.top = y + 2.6; }
   }
-  function lot(r) {   // surface car park with painted bays
+  const lots = [], lot = r => lots.push(r);   // painted once it is known which of them get a shop
+  function paintLot(r, clear = () => true) {   // surface car park with painted bays
     const [x0, z0, x1, z1] = r;
     for (const [zz, yaw] of [[z0 + 3.4, 0], [z1 - 3.4, Math.PI]]) for (let x = x0 + 2; x < x1 - 2; x += 3) {
-      const y = terrain(x, zz) + .03;
+      if (!clear(x, zz)) continue; const y = terrain(x, zz) + .03;
       vc(x, zz).quad([x - 1.55, y, zz + 2.4], [x - 1.43, y, zz + 2.4], [x - 1.43, y, zz - 2.4], [x - 1.55, y, zz - 2.4], 0xe5e1d6);
       parking.push({ x, z: zz, yaw, p: .45 });
     }
@@ -554,14 +555,15 @@ const W = (() => {
     if (i === 3) { spray(x1 - 10, z1 - 8, 0); building(x0 + 2, z0 + 2, x1 - 24, z1 - 14, 2, 'ware', 0xb87c5a); spots.push([x1 - 14, z0 + 8]); return; }
     building(x0 + 3, z0 + 3, cx - 2, z1 - 3, 2, 'ware', 0x9fb5b0); lot([cx + 1, z0 + 2, x1 - 1, z1 - 2]);
   }
+  let shopAt;
   function fuel(r) {
     const [x0, z0, x1, z1] = r, x = (x0 + x1) / 2, z = z1 - 14, y = terrain(x, z), g = vc(x, z);
     g.box(x - 10, y + 4.6, z - 5, x + 10, y + 5.4, z + 5, 0xf4efe2, { bottom: true }); g.box(x - 10.1, y + 4.8, z - 5.1, x + 10.1, y + 5.2, z + 5.1, 0xf1b81f, { noTop: true });
     box(x - 10, z - 5, x + 10, z + 5, y + 5.4, y + 4.6);
     for (const a of [-6, 6]) { g.box(x + a - .2, y, z - .2, x + a + .2, y + 4.6, z + .2, 0xdedad0); prop('pump', x + a, z + 1.6); prop('pump', x + a, z - 1.6); }
     panel('big', 0, x - 10, z - 5, x + 10, z + 5, y + 5.4, 8, 1.8, bigUV(3), -.4);
-    building(x0 + 6, z0 + 4, x1 - 6, z0 + 18, 0, 'brick', 0xd8b38a, { shop: true, signs: [0], plain: true });
-    pickupSpots.push(['coffee', x0 + 4, z1 - 5]);
+    building(x0 + 6, z0 + 4, x0 + 26, z0 + 18, 0, 'brick', 0xd8b38a, { shop: true, signs: [0], plain: true });
+    pickupSpots.push(['coffee', x0 + 4, z1 - 5]); shopAt = [x1 - 13, z0 + 12];
   }
 
   for (let i = 0; i < NX - 1; i++) for (let j = 0; j < NZ - 1; j++) {
@@ -590,6 +592,97 @@ const W = (() => {
       spots.push([cx + 5, cz + 3]); pickupSpots.push(['coffee', cx - 16, cz + 14]); continue;
     }
     ({ down: fillDown, old: fillOld, beach: fillBeach, rise: fillRise, dock: fillDock, works: fillWorks })[z](r, i, j);
+  }
+
+  // ---------- walk-in shops, carts, machines ----------
+  const stores = [], carts = [], vending = [], atms = [];
+  const S = makeRng(4242), PACKS = [0xe2463a, 0xf1b81f, 0x2f8f5b, 0x2b62a8, 0xf4efe2, 0xe07a2c, 0x7a4a9a, 0x49b3c9, 0xd85a8a];
+  // Boxes lit from inside: shaded by face, since that material ignores the sun.
+  function lit(x, z) {
+    const g = gb(x, z, 'inside'), k = (c, f) => shade(c, f);
+    return (x0, y0, z0, x1, y1, z1, c) => {
+      g.quad([x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1], k(c, .9)); g.quad([x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0], k(c, .84));
+      g.quad([x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1], k(c, .76)); g.quad([x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0], k(c, .8));
+      g.quad([x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0], c); g.quad([x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1], k(c, .72));
+    };
+  }
+  // Something with a front: local +z faces `side` (0 +z, 1 +x, 2 -z, 3 -x), local +x is its left.
+  function fitted(cx, cz, side, Y) {
+    const c = [1, 0, -1, 0][side], s = [0, 1, 0, -1][side], at = (x, z) => [cx + x * c + z * s, cz - x * s + z * c], I = lit(cx, cz);
+    const span = (f, x0, y0, z0, x1, y1, z1, ...o) => { const [a, b] = at(x0, z0), [d, e] = at(x1, z1); f(Math.min(a, d), Y + y0, Math.min(b, e), Math.max(a, d), Y + y1, Math.max(b, e), ...o); };
+    return { at, yaw: side * Math.PI / 2, y: Y, I: (...a) => span(I, ...a), B: (...a) => span((x0, y0, z0, x1, y1, z1, col, o) => gb(cx, cz, 'vc').box(x0, y0, z0, x1, y1, z1, col, { bottom: true, ...o }), ...a),
+      C: (x0, z0, x1, z1, top, y0 = -9) => span((a, b, d, e, f, g) => box(a, d, e, g, f, b), x0, y0, z0, x1, top, z1), glass: (x0, y0, z0, x1, y1) => { const [a, b] = at(x0, z0), [d, e] = at(x1, z0), g = gb(cx, cz, 'window'); g.quad([a, Y + y0, b], [d, Y + y0, e], [d, Y + y1, e], [a, Y + y1, b], 0xffffff); g.quad([d, Y + y0, e], [a, Y + y0, b], [a, Y + y1, b], [d, Y + y1, e], 0xffffff); } };
+  }
+  const SW = 6.5, SD = 4.5, SH = 3.3;   // half width, half depth, ceiling
+  function store(cx, cz, side, kind) {
+    const turn = side % 2, hw = turn ? SD : SW, hd = turn ? SW : SD, [lo, hi] = hRange(cx - hw, cz - hd, cx + hw, cz + hd), f = fitted(cx, cz, side, hi + .06), { B, I, C, glass, at } = f, mart = kind === 'mart';
+    const wall = mart ? 0xe9e2cf : 0xcfd6d8, band = mart ? 0x1f7f86 : 0xc8322b, trim = mart ? 0xf08a2c : 0xf4efe2, inner = mart ? 0xf1eee4 : 0xf2dfbd;
+    B(-SW, lo - hi - 1, -SD, SW, 0, SD, 0x8c857b); C(-SW, -SD, SW, SD, 0);
+    // Shell: back, sides, front with a wide open doorway, roof.
+    for (const [x0, z0, x1, z1] of [[-SW, -SD, SW, -SD + .25], [-SW, -SD, -SW + .25, SD], [SW - .25, -SD, SW, SD]]) { B(x0, 0, z0, x1, 4.3, z1, wall); C(x0, z0, x1, z1, 4.3); }
+    for (const s of [-1, 1]) { const a = s * 1.25, b = s * SW, x0 = Math.min(a, b), x1 = Math.max(a, b); B(x0, 0, SD - .25, x1, .7, SD, band); C(x0, SD - .25, x1, SD, 4.3); glass(x0, .7, SD - .12, x1, 2.6); for (let k = 0; k <= 3; k++) { const x = lerp(a, b, k / 3); B(x - .06, .7, SD - .2, x + .06, 2.6, SD - .02, 0xf4efe2); } }
+    B(-SW, 2.6, SD - .25, SW, 4.3, SD, band); B(-SW - .05, 2.55, SD - .3, SW + .05, 2.72, SD + .9, trim); B(-SW, 4.3, -SD, SW, 4.45, SD, 0x8f8a84); C(-SW, -SD, SW, SD, 4.45, SH); for (const [x0, z0, x1, z1] of [[-SW, -SD, SW, -SD + .2], [-SW, SD - .2, SW, SD], [-SW, -SD, -SW + .2, SD], [SW - .2, -SD, SW, SD]]) B(x0, 4.45, z0, x1, 4.8, z1, band);
+    B(-4, 4.45, -2, -2.4, 5.4, -.4, 0xa9adad);
+    // Lit lining, tiled floor, ceiling panels.
+    const e = SW - .27, q = SD - .27; I(-e, 0, -q, e, SH, -q + .02, inner); I(-e, 0, -q, -e + .02, SH, q, inner); I(e - .02, 0, -q, e, SH, q, inner); I(-e, 2.6, q - .02, e, SH, q, inner); I(-e, SH, -q, e, SH + .02, q, 0xe6e2d8);
+    for (const x of [-4, 0, 4]) for (const z of [-2, 2]) I(x - .9, SH - .05, z - .25, x + .9, SH, z + .25, 0xffffff);
+    for (let a = 0; a < 12; a++) for (let b = 0; b < 8; b++) { const dx = e / 6, dz = q / 4, x = -e + a * dx, z = -q + b * dz; I(x, 0, z, x + dx, .012, z + dz, (a + b) % 2 ? (mart ? 0xd9d6cc : 0xefe9dc) : (mart ? 0xc3cfcd : 0x3a3633)); }
+    const s = { x: cx, z: cz, y: f.y, side, kind, at, yaw: f.yaw, seats: [], browse: [] };
+    if (mart) {
+      I(-6.2, 0, -q, 2.3, 2.3, -3.6, 0x3c4a50);   // fridges
+      for (let d = 0; d < 7; d++) { const x = -6.1 + d * 1.2; I(x, .15, -3.62, x + 1.08, 2.15, -3.585, 0x1c2a30); for (let r = 0; r < 4; r++) { const c = S.pick(PACKS), c2 = S.pick(PACKS); for (let k = 0; k < 5; k++) I(x + .07 + k * .2, .22 + r * .48, -3.6, x + .21 + k * .2, .5 + r * .48, -3.56, k < 3 ? c : c2); } I(x + .5, .15, -3.57, x + .56, 2.15, -3.53, 0xd5dcdd); }
+      C(-6.2, -q, 2.3, -3.55, 2.3); I(-6.2, 2.3, -q, 2.3, 2.75, -3.7, 0x2b62a8);
+      for (const z of [-1.5, .9]) {   // shelves
+        I(-5.2, 0, z - .4, 1.3, .16, z + .4, 0x7d8a8c); I(-5.2, .16, z - .04, 1.3, 1.4, z + .04, 0xd5dcdd); C(-5.2, z - .4, 1.3, z + .4, 1.4);
+        for (let r = 0; r < 3; r++) { const y = .18 + r * .42; if (r) I(-5.2, y - .04, z - .36, 1.3, y, z + .36, 0xb9c2c3); for (const d of [-1, 1]) for (let x = -5.1; x < 1.1;) { const w = S.range(.16, .34), n = S.int(1, 3), c = S.pick(PACKS), h = S.range(.2, .34); for (let k = 0; k < n && x < 1.1; k++, x += w + .03) I(x, y, z + d * .2 - .12, x + w, y + h, z + d * .2 + .12, c); } }
+      }
+      I(3.5, 0, -2.3, 4.2, 1, 2.6, 0x1f7f86); I(3.42, 1, -2.38, 4.28, 1.06, 2.68, 0xf4efe2); C(3.42, -2.38, 4.28, 2.68, 1.06);   // counter and till
+      I(3.65, 1.06, 1, 4.1, 1.3, 1.5, 0x2b2b2b); I(3.95, 1.3, 1.02, 4.05, 1.55, 1.48, 0x2b2b2b); I(3.6, 1.06, -1.4, 4, 1.34, -.9, 0xf1b81f); I(3.6, 1.06, -.7, 3.85, 1.22, -.2, 0xe2463a);
+      I(6, 0, -2.6, e, 2.2, 3, 0x7d8a8c); for (let r = 0; r < 4; r++) for (let z = -2.5; z < 2.8; z += .32) I(5.9, .3 + r * .5, z, 6.05, .62 + r * .5, z + .26, S.pick(PACKS)); C(5.9, -2.6, e, 3, 2.2);
+      I(-6.2, 0, 3.4, -4.3, .92, q, 0x1f7f86); C(-6.2, 3.4, -4.3, q, .92); I(-5.9, .92, 3.6, -5.2, 1.6, 4.1, 0x2b2b2b); I(-5.75, 1.05, 3.55, -5.35, 1.35, 3.62, 0xf08a2c); for (let k = 0; k < 3; k++) I(-5 + k * .2, .92, 3.6, -4.87 + k * .2, 1.2, 3.75, 0xf4efe2);
+      s.clerk = [5, 1]; s.deals = [['cola', -2, -2.9], ['snack', -2, 1.8], ['coffee', -5.2, 2.7], ['scratch', 2.9, -1.2], ['till', 2.9, 1.3]]; s.browse = [[-3.4, -2.8, Math.PI], [-.4, -.35, 0], [-4, 2.1, Math.PI], [2.5, .4, Math.PI / 2]];
+    } else {
+      I(-5, 0, -2.3, 5, 1, -1.7, 0xc8322b); I(-5.1, 1, -2.4, 5.1, 1.07, -1.55, 0xf4efe2); C(-5.1, -2.4, 5.1, -1.55, 1.07); for (let x = -5; x < 5; x += .5) I(x, .1, -1.72, x + .06, .95, -1.68, 0xe6ebec);
+      for (let x = -4; x <= 3; x += 1.4) { I(x - .05, 0, -.95, x + .05, .6, -.85, 0xb9c2c3); I(x - .2, .6, -1.1, x + .2, .72, -.7, 0xc8322b); }
+      I(-5.6, 0, -q, 5.6, 1, -3.7, 0xb9c2c3); C(-5.6, -q, 5.6, -3.7, 1); I(-3.4, 1, -4.15, -1.4, 1.35, -3.8, 0x2b2b2b); I(.6, 1, -4.1, 1.2, 1.6, -3.8, 0x3a3633); I(1.6, 1, -4.1, 2.8, 1.3, -3.85, 0xe0a33a);
+      for (let k = 0; k < 4; k++) { I(-4.6 + k * 2.4, 2.05, -q + .02, -2.6 + k * 2.4, 2.95, -q + .06, 0x26322e); for (let r = 0; r < 4; r++) I(-4.45 + k * 2.4, 2.2 + r * .18, -q + .06, -4.45 + k * 2.4 + S.range(.7, 1.6), 2.26 + r * .18, -q + .075, 0xf2dfbd); }
+      I(3.9, 1.07, -2.2, 4.4, 1.34, -1.8, 0x2b2b2b); I(-4.4, 1.07, -2.1, -3.8, 1.4, -1.8, 0xe0a33a);
+      for (const x of [-5.2, -2.9, 2.9, 5.2]) { for (const d of [-1, 1]) { I(x - .62, 0, 3 + d * .95 - .26, x + .62, .44, 3 + d * .95 + .26, 0xc8322b); I(x - .62, .44, 3 + d * 1.2 - .06, x + .62, 1.05, 3 + d * 1.2 + .06, 0xa8281f); s.seats.push([x, 3 + d * .93, d > 0 ? Math.PI : 0]); } I(x - .55, .7, 2.6, x + .55, .76, 3.4, 0xf4efe2); I(x - .06, 0, 2.94, x + .06, .7, 3.06, 0xb9c2c3); I(x - .1, .76, 3.05, x, .92, 3.15, 0xe2463a); C(x - .62, 1.72, x + .62, q, 1.05); }
+      s.clerk = [0, -3]; s.deals = [['burger', -.4, -.9], ['pie', -3.6, -.9], ['coffee', 2, -.9], ['till', 4.4, -.9]];
+    }
+    footprints.push([cx - hw, cz - hd, cx + hw, cz + hd]); stores.push(s);
+    { const i = cellIdx(xs, cx), j = cellIdx(zs, cz), a = side === 0 ? [i, j + 1] : side === 1 ? [i + 1, j] : [i, j], b = turn ? [a[0], a[1] + 1] : [a[0] + 1, a[1]]; s.kerb = { x: turn ? xs[a[0]] : cx, z: turn ? cz : zs[a[1]], a, b }; }   // where a car pulls up outside
+    machine('cola', ...at(-5.3, SD + .55), side, f.y - .06); machine('atm', ...at(5.3, SD + .5), side, f.y - .06); return s;
+  }
+  function machine(kind, x, z, side, y = terrain(x, z)) {
+    const f = fitted(x, z, side, y), { B, I, C } = f; C(-.5, -.4, .5, .4, 2);
+    if (kind === 'atm') { B(-.45, 0, -.4, .45, 2, .3, 0x2b4a6b); B(-.45, .8, .3, .45, 1, .5, 0x8d979b); B(-.45, 1.75, .3, .45, 2, .42, 0xf1b81f); atms.push({ x, z, y, yaw: f.yaw, at: f.at }); return; }
+    B(-.5, 0, -.4, .5, 2, .36, 0xb8281e); I(-.42, .5, .36, .18, 1.85, .38, 0x18323c); for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) I(-.38 + k * .14, .56 + r * .32, .38, -.28 + k * .14, .78 + r * .32, .41, S.pick(PACKS)); I(.24, 1.1, .36, .42, 1.7, .4, 0xffe9a8); I(-.42, .16, .36, .18, .38, .38, 0x141414); vending.push({ x, z, y, yaw: f.yaw, at: f.at });
+  }
+  function cart(kind, x, z, side, y = terrain(x, z)) {
+    const f = fitted(x, z, side, y), { B, C } = f, c = { dog: [0xc8322b, 0xf1b81f], taco: [0x2f8f5b, 0xf08a2c], ice: [0xf4c6d2, 0xf4efe2] }[kind];
+    B(-.95, .35, -.45, .95, 1.05, .45, c[0]); B(-1.02, 1.05, -.52, 1.02, 1.12, .52, 0xd5dcdd); B(-.7, 1.12, -.3, .1, 1.3, .2, 0xb9c2c3); B(.35, 1.12, -.2, .5, 1.42, -.05, 0xe2463a); B(.6, 1.12, -.2, .75, 1.42, -.05, 0xf1b81f); for (const s of [-1, 1]) B(s * .7 - .2, -.1, -.5, s * .7 + .2, .36, .5, 0x26221f);
+    B(-.04, 1.1, -.42, .04, 2.5, -.34, 0xe6ebec); const [px, pz] = f.at(0, -.1), g = vc(px, pz).at(px, y + 2.3, pz, .39); g.tube([{ y: 0, rx: 1.45 }, { y: .5, rx: .1 }], 8, (i, a) => Math.round(a / (TAU / 8)) % 2 ? c[1] : c[0]); g.reset(); C(-1, -.5, 1, .5, 1.15); carts.push({ kind, x, z, y, yaw: f.yaw, at: f.at });
+  }
+  {   // Shops go on car parks that touch a street, spread out, starting near the pier.
+    const cand = []; for (const l of lots) {
+      const i = cellIdx(xs, (l[0] + l[2]) / 2), j = cellIdx(zs, (l[1] + l[3]) / 2), w = l[2] - l[0], d = l[3] - l[1], gap = [zs[j + 1] - 11 - l[3], xs[i + 1] - 11 - l[2], l[1] - zs[j] - 11, l[0] - xs[i] - 11];
+      const side = [0, 1, 2, 3].filter(s => gap[s] < 3 && (s % 2 ? d : w) >= 14.4 && (s % 2 ? w : d) >= 14).sort((a, b) => gap[a] - gap[b])[0]; if (side == null) continue;
+      const cx = side === 1 ? l[0] + SD + .6 : side === 3 ? l[2] - SD - .6 : (l[0] + l[2]) / 2, cz = side === 0 ? l[1] + SD + .6 : side === 2 ? l[3] - SD - .6 : (l[1] + l[3]) / 2, a = side % 2 ? SD : SW, b = side % 2 ? SW : SD, [lo, hi] = hRange(cx - a, cz - b, cx + a, cz + b); if (hi - lo < .4) cand.push({ l, side, x: cx, z: cz });
+    }
+    const got = []; places.fuelShop = shopAt; got.push({ x: shopAt[0], z: shopAt[1], side: 0, l: null });
+    while (got.length < 11 && cand.length) { let best = null, bd = -1; for (const c of cand) { const d = got.length === 1 ? 1e4 - Math.hypot(c.x - xs[4], c.z - zs[NZ - 1]) : Math.min(...got.map(g => Math.hypot(g.x - c.x, g.z - c.z))); if (d > bd) { bd = d; best = c; } } if (got.length > 1 && bd < 45) break; cand.splice(cand.indexOf(best), 1); got.push(best); }
+    got.forEach((g, k) => { const s = store(g.x, g.z, g.side, k % 3 === 2 ? 'diner' : 'mart'); s.l = g.l; });
+    for (const l of lots) { const s = stores.find(s => s.l === l); paintLot(l, s ? (x, z) => { const c = [1, 0, -1, 0][s.side], n = [0, 1, 0, -1][s.side], dx = x - s.x, dz = z - s.z, a = dx * c - dz * n, b = dx * n + dz * c, wide = s.side % 2 ? 2.6 : 1.6, deep = s.side % 2 ? 1.6 : 2.6; return b > SD + 2.6 + deep ? Math.abs(a) > 1.8 + wide : Math.abs(a) > SW + 1 + wide; } : undefined); }
+    const cx = (xs[4] + xs[5]) / 2, cz = (zs[2] + zs[3]) / 2, pz = zs[NZ - 1] + 12, px = xs[4] + 20;
+    cart('dog', cx - 12, cz + 28, 0); cart('taco', cx + 14, cz - 28, 2); cart('dog', xs[5] + 26, pz, 2); cart('ice', xs[3] + 20, pz, 2); cart('taco', xs[2] + 34, pz, 2); cart('ice', px + 5.4, zs[NZ - 1] + 84, 3, .75); cart('ice', pondX + 6, pondZ + 38, 0); cart('dog', MT.x - 9, MT.z + 5, 1);
+    machine('cola', cx + 26, cz + 26, 0); machine('atm', cx + 28, cz + 26, 0); machine('atm', cx - 28, cz - 27, 2); machine('cola', px - 6.2, zs[NZ - 1] + 60, 1, .75); machine('atm', xs[4] - 14, pz - .6, 2); machine('cola', xs[4] - 15.4, pz - .6, 2); machine('cola', xs[6] + 20, pz - .6, 2);
+  }
+  const storeAt = (x, z) => { for (const s of stores) { const t = s.side % 2, dx = Math.abs(x - s.x), dz = Math.abs(z - s.z); if (dx < (t ? SD : SW) && dz < (t ? SW : SD)) return s; } return null; };
+  // Walking between inside and outside goes through the door.
+  function viaDoor(x, z, tx, tz) {
+    const A = storeAt(x, z), B = storeAt(tx, tz); if (A === B) return [tx, tz]; const s = A || B, c = [1, 0, -1, 0][s.side], n = [0, 1, 0, -1][s.side], dx = x - s.x, dz = z - s.z, a = dx * c - dz * n, b = dx * n + dz * c;
+    if (A) return Math.abs(a) > .7 && b < SD - .5 ? s.at(0, SD - 1.6) : s.at(0, SD + 2); if (b < SD + .3 && Math.abs(a) > 1.1) return s.at((a < 0 ? -1 : 1) * (SW + 1), b < SD - .5 ? SD + 1 : SD + 1.5); return Math.abs(a) > .7 ? s.at(0, clamp(b, SD + .5, SD + 1.6)) : s.at(0, SD - 2);
   }
 
   // Container yard: two merged blocks, a maze of boxes with a way up.
@@ -772,6 +865,6 @@ const W = (() => {
   }
   const hasSignal = (i, j) => nodeDegree(i, j) >= 3;
 
-  return { xs, zs, NX, NZ, X0, X1, Z0, Z1, QUAY, SEA, HALF, gx, gz, cellType, chunks, props, parking, spots, pickupSpots, sprays, ramps, places, footprints, wheel, signals, coast, paths, foam, townDist, pathDist,
+  return { xs, zs, NX, NZ, X0, X1, Z0, Z1, QUAY, SEA, HALF, gx, gz, cellType, chunks, props, parking, spots, pickupSpots, sprays, ramps, places, footprints, wheel, signals, stores, carts, vending, atms, storeAt, viaDoor, coast, paths, foam, townDist, pathDist,
     dirs, exits, open, nextStep, nearestNode, hasSignal, nodeDegree, terrain, surfaceAt, ground, near, ray, topAt, zoneName, zoneOf, cellIdx, V, H };
 })();

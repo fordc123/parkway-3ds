@@ -299,6 +299,7 @@ const adTex = canvasTex(256, 256, g => {
 const lam = o => retro(new THREE.MeshLambertMaterial({ vertexColors: true, ...o }));
 const MAT = {
   vc: lam({}), sway: lam({}), skin: lam({ skinning: true }), window: lam({ transparent: true, opacity: .34, depthWrite: false, vertexColors: false, color: 0x7fa3ae }),
+  inside: retro(new THREE.MeshBasicMaterial({ vertexColors: true })),   // shop interiors: lit all day and all night
   corr: lam({ map: TEX.corr }), roof: lam({ map: TEX.roof }), wood: lam({ map: TEX.wood }),
   sign: lam({ map: signTex, emissiveMap: signTex, emissive: 0xffffff, emissiveIntensity: 0 }),
   ad: lam({ map: adTex, emissiveMap: adTex, emissive: 0xffffff, emissiveIntensity: 0 }),

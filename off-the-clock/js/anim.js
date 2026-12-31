@@ -126,6 +126,8 @@ function poseHuman(h, a, dt) {
     if (a.fold) { key = 'fold'; armTo(t, -1, [.13, .25, .185], [-.9, -1, .25]); armTo(t, 1, [-.13, .31, .2], [.9, -1, .25]); t.torso[0] -= .04; }
     if (a.talk) { key = 'talk'; const q = T * 1.9 + h.seed * 7, on = smooth(Math.sin(T * .55 + h.seed * 3) * 2 + .3), g = Math.sin(q) * .5 + Math.sin(q * 1.7) * .5; armTo(t, 1, mix3([.27, -.08, .1], [.24 + g * .07, .16 + Math.abs(g) * .1, .3], on)); armTo(t, -1, mix3([-.27, -.08, .1], [-.22 + g * .06, .13 + Math.abs(Math.cos(q)) * .12, .29], on)); t.head[0] += Math.sin(q * 1.3) * .07; t.head[1] += Math.sin(T * .4 + h.seed) * .3; }
     if (a.cower) { key = 'cower'; const s = Math.sin(T * 17) * .012; t.pos = [0, .5, -.1]; t.hips = [.35, 0, 0]; t.torso = [.62 + s, 0, 0]; t.head = [.45, s * 3, 0]; legTo(t, 1, .16, ANKLE, .1, 0, .3); legTo(t, -1, -.16, ANKLE + .05, -.16, .6, .1); armTo(t, 1, [.07, .76, .06], [1, 0, .6]); armTo(t, -1, [-.07, .74, .07], [-1, 0, .6]); }
+    if (a.handsUp) { key = 'handsUp'; const s = Math.sin(T * 9 + h.seed) * .012; armTo(t, 1, [.33 + s, .86, .12], [1, 0, -.2]); armTo(t, -1, [-.33 - s, .86, .12], [-1, 0, -.2]); t.torso[0] -= .05; }
+    if (a.eat > 0) armTo(t, 1, [.07, .56 + Math.sin(T * 14) * .025, .2], [1, -.6, .2]);
     if (a.hail) { key = 'hail'; const w = Math.sin(T * 7); armTo(t, -1, [-.42 + w * .12, .98, .1], [-1, .2, 0]); t.torso[2] -= .07; t.head[0] -= .08; }
   }
 

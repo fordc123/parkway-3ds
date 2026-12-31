@@ -83,7 +83,7 @@ const MS = 1, mapImg = document.createElement('canvas'); mapImg.width = (W.X1 - 
 const mini = $('mini'), mg = mini.getContext('2d'); mini.width = mini.height = 132;
 const dot = (g, x, y, r, c) => { g.fillStyle = '#111'; g.fillRect(x - r - 1, y - r - 1, r * 2 + 2, r * 2 + 2); g.fillStyle = c; g.fillRect(x - r, y - r, r * 2, r * 2); };
 const letter = (g, x, y, s, bg, fg = '#fff', z = 13) => { dot(g, x, y, z / 2, bg); g.fillStyle = fg; g.font = `700 ${z - 3}px Arial,sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(s, x, y + 1); };
-const PLACES = () => [[W.places.clinic, 'C', '#0f7a6c'], [W.places.police, 'P', '#1e3a6b'], [W.places.guns, 'G', '#3f5230'], ...W.sprays.map(s => [s, 'R', '#d8431f'])];
+const PLACES = () => [[W.places.clinic, 'C', '#0f7a6c'], [W.places.police, 'P', '#1e3a6b'], [W.places.guns, 'G', '#3f5230'], ...W.stores.map(s => [s, s.kind === 'mart' ? 'M' : 'D', s.kind === 'mart' ? '#1f7f86' : '#8a3a6a']), ...W.sprays.map(s => [s, 'R', '#d8431f'])];
 function drawMini() {
   const S = 132, h = S / 2, k = P.car ? .72 : 1.05, th = CAM.yaw + Math.PI, c = Math.cos(th), s = Math.sin(th), g = mg; g.imageSmoothingEnabled = false; g.fillStyle = '#2b7488'; g.fillRect(0, 0, S, S);
   g.save(); g.translate(h, h); g.rotate(th); g.scale(k / MS, k / MS); g.drawImage(mapImg, -(P.x - W.X0) * MS, -(P.z - W.Z0) * MS); g.restore();
@@ -112,7 +112,7 @@ function updateHud(dt) {
   drawMini(); const h = Math.floor(G.hour), m = Math.floor((G.hour % 1) * 60 / 5) * 5; put('clock', `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`); put('cash', '$' + G.cash.toLocaleString('en-US'));
   sty('hpbar', '--v', Math.round(P.hp) + '%'); cls('hpbar', 'low', P.hp < 30); const lv = heatLevel(); cls('heat', 'on', lv > 0); cls('heat', 'cool', lv > 0 && G.t - G.seen > 2); for (let i = 0; i < 5; i++) cls('h' + i, 'lit', i < lv);
   cls('hud', 'car', !!P.car); cls('hud', 'arrows', SET.steer === 'arrows'); const w = P.weapon; put('wname', WEAPONS[w].name); put('firebtn', w === 'fists' ? 'HIT' : 'FIRE'); put('wammo', w === 'fists' ? '' : P.reload > 0 ? 'loading' : `${P.mag[w]} / ${P.ammo[w] - P.mag[w]}`); cls('cross', 'on', !P.car && w !== 'fists');
-  if (P.car) { put('speed', String(Math.round(Math.abs(P.car.vf) * 3.6))); sty('cond', '--v', clamp(Math.round(P.car.hp), 0, 100) + '%'); } const near = !P.car && !P.enter && !G.over && nearestCar(3); const of = !P.car && G.offer && offerOf(G.offer); cls('usebtn', 'hide', !near && !of); put('usebtn', of ? 'BUY' : near && !near.mine ? 'STEAL' : 'GET IN'); put('prompt', of ? `${TOUCH ? '' : 'F  '}${of.label}, $${of.cost}` : TOUCH || !near ? '' : near.mine ? 'F  Get in' : 'F  Steal it'); cls('hud', 'bust', G.bust > .3);
+  if (P.car) { put('speed', String(Math.round(Math.abs(P.car.vf) * 3.6))); sty('cond', '--v', clamp(Math.round(P.car.hp), 0, 100) + '%'); } const near = !P.car && !P.enter && !G.over && nearestCar(3); const of = !P.car && G.offer && offerOf(G.offer); cls('usebtn', 'hide', !near && !of); put('usebtn', of ? of.verb || 'BUY' : near && !near.mine ? 'STEAL' : 'GET IN'); put('prompt', of ? `${TOUCH ? '' : 'F  '}${of.label}${of.cost ? ', $' + of.cost : ''}` : TOUCH || !near ? '' : near.mine ? 'F  Get in' : 'F  Steal it'); cls('hud', 'bust', G.bust > .3);
   const z = W.zoneName(P.x, P.z); if (z !== zoneWas) { zoneWas = z; $('zone').textContent = z; $('zone').classList.remove('on'); void $('zone').offsetWidth; $('zone').classList.add('on'); }
 }
 // Drawn every frame, so the needle is where the player thinks it is.

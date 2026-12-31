@@ -30,6 +30,11 @@ Open `index.html` in a browser. There is no build step and no server.
 The red roadster by the pier is Ben's. Any other car has to be hotwired the
 first time: hit SPARK while the needle is on green.
 
+Pelican Marts and diners are open all hours: walk in, then buy with the same
+button that gets you into cars. With a gun in hand the till offers something
+else. Food carts and vending machines sell snacks, and cash machines break if
+you hit them enough.
+
 To lose the police, get out of sight. They search where they last saw you, then
 give up.
 
@@ -40,6 +45,7 @@ give up.
 - `js/models.js`: people, vehicles, weapons, props
 - `js/anim.js`: character animation, inverse kinematics, car doors
 - `js/game.js`: rendering, physics, crowds, traffic, police, combat
+- `js/shops.js`: stores, diners, carts, clerks, robberies, cash machines
 - `js/gore.js`: blood, wounds, severed limbs (switch off under Pause)
 - `js/audio.js`: synthesised effects and radio
 - `js/ui.js`: input, HUD, maps, menus
