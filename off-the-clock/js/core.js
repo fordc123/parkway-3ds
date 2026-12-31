@@ -109,6 +109,17 @@ class GB {
       }
     }
   }
+  // Stack of squared-off rings from bottom to top. rx and rz are half widths; cut is how much corner is planed away.
+  // Colour callback gets (band, face): 0 front, 2 left (+x), 4 back, 6 right (-x), odd numbers are the corner planes.
+  slab(st, cut, col) {
+    const ring = st.map(s => {
+      const x = s.x || 0, z = s.z || 0, a = s.rx, b = s.rz ?? s.rx, c = Math.min(a, b) * (s.cut ?? cut);
+      return [[-a + c, b], [a - c, b], [a, b - c], [a, -b + c], [a - c, -b], [-a + c, -b], [-a, -b + c], [-a, b - c]].map(p => [x + p[0], s.y, z + p[1]]);
+    });
+    const f = typeof col === 'function' ? col : () => col, e = st.length - 1;
+    for (let i = 0; i < e; i++) for (let k = 0; k < 8; k++) { const n = (k + 1) % 8; if (cut || !(k % 2)) this.quad(ring[i][k], ring[i][n], ring[i + 1][n], ring[i + 1][k], f(i, k)); }
+    for (let k = 1; k < 7; k++) { this.tri(ring[e][0], ring[e][k], ring[e][k + 1], f(e, 0)); this.tri(ring[0][0], ring[0][k + 1], ring[0][k], f(-1, 0)); }
+  }
   // Sections along z from back to front: [z, y0, y1, halfWidthBottom, halfWidthTop]
   loft(st, col, topCol = col) {
     for (let i = 0; i < st.length - 1; i++) {

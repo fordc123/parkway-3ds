@@ -110,7 +110,7 @@ function updateHud(dt) {
   drawMini(); const h = Math.floor(G.hour), m = Math.floor((G.hour % 1) * 60 / 5) * 5; put('clock', `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`); put('cash', '$' + G.cash.toLocaleString('en-US'));
   sty('hpbar', '--v', Math.round(P.hp) + '%'); cls('hpbar', 'low', P.hp < 30); const lv = heatLevel(); cls('heat', 'on', lv > 0); cls('heat', 'cool', lv > 0 && G.t - G.seen > 2); for (let i = 0; i < 5; i++) cls('h' + i, 'lit', i < lv);
   cls('hud', 'car', !!P.car); cls('hud', 'arrows', SET.steer === 'arrows'); const w = P.weapon; put('wname', WEAPONS[w].name); put('firebtn', w === 'fists' ? 'HIT' : 'FIRE'); put('wammo', w === 'fists' ? '' : String(P.ammo[w])); cls('cross', 'on', !P.car && w !== 'fists');
-  if (P.car) { put('speed', String(Math.round(Math.abs(P.car.vf) * 3.1))); sty('cond', '--v', clamp(Math.round(P.car.hp), 0, 100) + '%'); } const near = !P.car && !P.enter && !G.over && nearestCar(3); cls('usebtn', 'hide', !near); put('prompt', TOUCH || !near ? '' : 'F  Get in'); cls('hud', 'bust', G.bust > .3);
+  if (P.car) { put('speed', String(Math.round(Math.abs(P.car.vf) * 3.6))); sty('cond', '--v', clamp(Math.round(P.car.hp), 0, 100) + '%'); } const near = !P.car && !P.enter && !G.over && nearestCar(3); cls('usebtn', 'hide', !near); put('prompt', TOUCH || !near ? '' : 'F  Get in'); cls('hud', 'bust', G.bust > .3);
   const z = W.zoneName(P.x, P.z); if (z !== zoneWas) { zoneWas = z; $('zone').textContent = z; $('zone').classList.remove('on'); void $('zone').offsetWidth; $('zone').classList.add('on'); }
 }
 function stampOver(k) { $('stamp').textContent = k === 'booked' ? 'Booked' : 'Clocked out'; $('over').classList.add('on'); }

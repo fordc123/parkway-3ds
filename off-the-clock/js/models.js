@@ -12,24 +12,23 @@ const BEN = {
 
 function headGeo(o) {
   const g = new GB(), sk = o.skin, dark = shade(sk, .86);
-  const front = a => Math.abs(a) < .9;
-  // Rings: neck, jaw, mouth, cheek, brow, crown
-  g.tube([
-    { y: -.02, rx: .062, rz: .066, z: -.01 }, { y: .07, rx: .068, rz: .075, z: -.005 },
-    { y: .085, rx: .08, rz: .1, z: .015 }, { y: .14, rx: .102, rz: .122, z: .01 },
-    { y: .2, rx: .11, rz: .126, z: .004 }, { y: .262, rx: .11, rz: .124, z: -.002 },
-    { y: .315, rx: .092, rz: .104, z: -.008 }, { y: .345, rx: .045, rz: .055, z: -.012 },
-  ], 10, (i, a) => {
-    if (i <= 0) return dark;
+  // Rings: neck, jaw line, chin, cheek, temple, brow, crown. Flat planes, hard jaw, no spheres.
+  g.slab([
+    { y: -.02, rx: .056, rz: .058, z: -.012 }, { y: .075, rx: .058, rz: .062, z: -.012 },
+    { y: .076, rx: .07, rz: .098, z: .014 }, { y: .128, rx: .097, rz: .115, z: .008 },
+    { y: .2, rx: .102, rz: .118, z: .004 }, { y: .272, rx: .1, rz: .118, z: 0 },
+    { y: .322, rx: .088, rz: .1, z: -.006 }, { y: .34, rx: .058, rz: .068, z: -.01 },
+  ], .32, (i, f) => {
+    const face = f === 0, side = f === 2 || f === 6, back = f >= 3 && f <= 5;
+    if (i <= 1) return dark;
     if (o.ben) {
-      if (i >= 5) return o.scalp;                                   // shaved head: a shadow of stubble
-      if (i === 4 && Math.abs(a) > 1.2) return shade(o.scalp, 1.05);
-      if ((i === 1 || i === 2) && Math.abs(a) < .75) return o.beard; // goatee
-      return i === 1 ? dark : sk;
+      if (i >= 5) return i === 5 && face ? shade(o.scalp, 1.08) : o.scalp;   // shaved head: a shadow of stubble
+      if (i === 4 && (back || side)) return shade(o.scalp, 1.05);
+      if (i === 2 && !back && !side) return o.beard;                         // goatee
+      return i === 2 ? dark : sk;
     }
-    if (i >= 5 && o.hair != null) return o.hair;
-    if (i >= 3 && o.hair != null && Math.abs(a) > (i === 4 ? 1.1 : 1.8)) return o.hair;
-    return sk;
+    if (o.hair != null && (i >= 5 || (i >= 3 && back) || (i === 4 && side))) return o.hair;
+    return i === 2 ? dark : sk;
   });
   g.cbox(0, .185, .137, .034, .056, .036, shade(sk, 1.04));          // nose
   g.cbox(.113, .19, -.005, .018, .055, .036, dark); g.cbox(-.113, .19, -.005, .018, .055, .036, dark);
@@ -52,50 +51,50 @@ function headGeo(o) {
   } else {
     g.cbox(.042, .205, .124, .026, .016, .014, 0x1f1a18); g.cbox(-.042, .205, .124, .026, .016, .014, 0x1f1a18);
     g.cbox(0, .118, .124, .05, .01, .012, shade(sk, .6));
-    if (o.hat != null) { g.tube([{ y: .26, rx: .125, rz: .138 }, { y: .35, rx: .11, rz: .12 }], 8, o.hat); g.cbox(0, .268, .15, .17, .016, .12, shade(o.hat, .8)); }
+    if (o.hat != null) { g.slab([{ y: .262, rx: .112, rz: .13 }, { y: .355, rx: .098, rz: .112 }], .28, o.hat); g.cbox(0, .268, .15, .17, .016, .12, shade(o.hat, .8)); }
     else if (o.long) g.box(-.11, .02, -.15, .11, .28, -.07, o.hair, { bottom: true });
-    if (o.cop) { g.tube([{ y: .26, rx: .12, rz: .132 }, { y: .32, rx: .15, rz: .16 }, { y: .345, rx: .14, rz: .15 }], 8, 0x1c2c4c); g.cbox(0, .27, .145, .15, .012, .08, 0x0c0c0e); g.cbox(0, .305, .16, .035, .035, .01, 0xe2c04a); }
+    if (o.cop) { g.slab([{ y: .262, rx: .108, rz: .126 }, { y: .32, rx: .138, rz: .152 }, { y: .345, rx: .128, rz: .142 }], .3, 0x1c2c4c); g.cbox(0, .27, .145, .15, .012, .08, 0x0c0c0e); g.cbox(0, .305, .16, .035, .035, .01, 0xe2c04a); }
   }
   return g.build();
 }
 
 function torsoGeo(o) {
   const g = new GB(), j = o.jacket, d = shade(j, .8);
-  g.tube([
-    { y: -.09, rx: .165, rz: .115 }, { y: .02, rx: .16, rz: .112 }, { y: .16, rx: .165, rz: .115 },
-    { y: .34, rx: .2, rz: .13, z: .005 }, { y: .46, rx: .205, rz: .12 }, { y: .53, rx: .13, rz: .09, z: -.01 }, { y: .55, rx: .075, rz: .075, z: -.01 },
-  ], 10, (i, a) => i === 0 ? (o.ben ? o.trim : o.legs) : o.open != null && Math.abs(a) < .4 && i < 5 ? o.open : i === 1 ? d : j);
+  g.slab([
+    { y: -.09, rx: .152, rz: .102 }, { y: .02, rx: .148, rz: .1 }, { y: .16, rx: .152, rz: .102 },
+    { y: .36, rx: .19, rz: .122, z: .004 }, { y: .485, rx: .2, rz: .108 }, { y: .54, rx: .105, rz: .078, z: -.01 },
+  ], .24, (i, f) => i === 0 ? (o.ben ? o.trim : o.legs) : o.open != null && f === 0 && i < 4 ? o.open : i === 1 ? d : f % 2 ? shade(j, .92) : j);
   if (o.ben) {
     // Turtleneck collar, zip, and two slanted pockets
-    g.tube([{ y: .52, rx: .098, rz: .102, z: -.008 }, { y: .6, rx: .092, rz: .098, z: -.004 }, { y: .645, rx: .088, rz: .094, z: 0 }], 10, i => i === 1 ? shade(j, 1.16) : shade(j, .98));
-    g.cbox(0, .27, .13, .012, .54, .02, 0x74747e);
-    g.cbox(0, .565, .098, .012, .09, .014, 0x74747e);
+    g.slab([{ y: .515, rx: .084, rz: .09, z: -.01 }, { y: .595, rx: .08, rz: .086, z: -.008 }, { y: .642, rx: .076, rz: .082, z: -.006 }], .3, i => i === 1 ? shade(j, 1.16) : shade(j, .98));
+    g.at(0, .2, .113, 0, .1); g.cbox(0, 0, 0, .013, .34, .016, 0x74747e); g.at(0, .43, .119, 0, -.11); g.cbox(0, 0, 0, .013, .13, .016, 0x74747e); g.reset();
+    g.cbox(0, .57, .082, .012, .09, .014, 0x74747e);
     g.cbox(.1, .12, .1, .06, .012, .03, o.trim); g.cbox(-.1, .12, .1, .06, .012, .03, o.trim);
     g.cbox(0, .47, -.115, .34, .012, .02, o.trim);
   }
   if (o.cop) { g.cbox(0, -.05, 0, .345, .05, .25, 0x0f0f12); g.cbox(.09, .38, .13, .045, .05, .015, 0xe2c04a); g.cbox(.17, -.08, 0, .05, .12, .1, 0x0f0f12); }
-  if (o.skirt != null) g.tube([{ y: -.34, rx: .22, rz: .17 }, { y: -.02, rx: .165, rz: .12 }], 8, o.skirt);
+  if (o.skirt != null) g.slab([{ y: -.34, rx: .2, rz: .155 }, { y: -.02, rx: .154, rz: .106 }], .2, o.skirt);
   return g.build();
 }
-const limb = (rings, seg, col) => { const g = new GB(); g.tube(rings, seg, col); return g; };
+const limb = (rings, col) => { const g = new GB(); g.slab(rings, .18, col); return g; };
 
 const humanGeo = new Map();
 function humanParts(o) {
   const k = JSON.stringify(o); if (humanGeo.has(k)) return humanGeo.get(k);
   const sl = o.sleeve ?? o.jacket, bare = o.short;
-  const la = limb([{ y: -.27, rx: .036 }, { y: 0, rx: .048 }], 6, bare ? o.skin : i => i < 0 ? o.skin : sl);
-  if (o.ben) la.tube([{ y: -.275, rx: .046 }, { y: -.23, rx: .048 }], 6, o.trim);
+  const la = limb([{ y: -.27, rx: .033 }, { y: -.02, rx: .046 }, { y: .015, rx: .04 }], bare ? o.skin : i => i < 0 ? o.skin : sl);
+  if (o.ben) la.slab([{ y: -.275, rx: .041 }, { y: -.23, rx: .044 }], .15, o.trim);
   la.cbox(0, -.315, .008, .05, .1, .075, o.skin); la.cbox(0, -.3, .05, .03, .05, .03, o.skin);
-  const sh = limb([{ y: -.36, rx: .05, rz: .055 }, { y: -.12, rx: .066, rz: .072, z: -.012 }, { y: 0, rx: .062, rz: .066 }], 6, o.skirt != null ? o.skin : o.legs);
+  const sh = limb([{ y: -.36, rx: .046, rz: .05 }, { y: -.12, rx: .06, rz: .068, z: -.012 }, { y: .02, rx: .057, rz: .062 }], o.skirt != null ? o.skin : o.legs);
   const bh = o.ben ? .16 : .07;   // work boots come up past the ankle
-  sh.tube([{ y: -.42, rx: .064, rz: .075 }, { y: -.42 + bh, rx: .062, rz: .07 }], 7, o.boots);
+  sh.slab([{ y: -.42, rx: .058, rz: .07 }, { y: -.42 + bh, rx: .058, rz: .066 }], .2, o.boots);
   sh.cbox(0, -.415, .06, .112, .07, .2, o.boots); sh.cbox(0, -.4, .125, .104, .05, .09, shade(o.boots, 1.3));
   sh.cbox(0, -.46, .035, .125, .035, .275, o.sole ?? 0x2a2623);
   if (o.ben) { sh.cbox(0, -.36, .078, .03, .1, .012, 0x3b3b40); sh.cbox(0, -.462, -.07, .127, .045, .07, o.sole); }
   const r = {
     head: headGeo(o), torso: torsoGeo(o),
-    ua: limb([{ y: -.29, rx: .05 }, { y: -.05, rx: .066 }, { y: .035, rx: .05 }], 6, sl).build(), la: la.build(),
-    th: limb([{ y: -.44, rx: .066, rz: .07 }, { y: -.05, rx: .09, rz: .1 }, { y: .04, rx: .08, rz: .09 }], 6, o.skirt != null ? o.skin : o.legs).build(), sh: sh.build(),
+    ua: limb([{ y: -.29, rx: .046 }, { y: -.06, rx: .06, rz: .066 }, { y: .03, rx: .054, rz: .062 }], sl).build(), la: la.build(),
+    th: limb([{ y: -.44, rx: .058, rz: .064 }, { y: -.06, rx: .08, rz: .092 }, { y: .04, rx: .074, rz: .084 }], o.skirt != null ? o.skin : o.legs).build(), sh: sh.build(),
   };
   humanGeo.set(k, r); return r;
 }
@@ -131,6 +130,7 @@ function poseHuman(h, a, dt) {
     t.tL[0] = t.tR[0] = -1.35; t.sL[0] = t.sR[0] = 1.1; t.torso[0] = -.12; t.aL[0] = t.aR[0] = -.95; t.fL[0] = t.fR[0] = -.5; t.aL[2] = .1 - (a.steer || 0) * .3; t.aR[2] = -.1 - (a.steer || 0) * .3;
   } else if (a.down) {
     t.aL = [-.4, 0, 1.1]; t.aR = [-.2, 0, -1.3]; t.tL[2] = .25; t.tR[2] = -.15; t.sL[0] = .5; t.head[1] = .5; k = 10;
+    if (a.flail > 1.5) { const f = Math.min(1, a.flail / 9), q = performance.now() / 95 + h.phase * 9, s = (n, m) => Math.sin(q * n + m) * f; t.aL = [-.9 + s(1, 0) * 1.3, 0, 1 + s(.8, 1) * .7]; t.aR = [-.9 + s(1.1, 2) * 1.3, 0, -1 + s(.7, 3) * .7]; t.fL[0] = -.6 + s(1.3, 1) * .6; t.fR[0] = -.6 + s(1.2, 4) * .6; t.tL[0] = -.3 + s(.9, 2) * .8; t.tR[0] = -.3 + s(1, 5) * .8; t.sL[0] = .8 + s(1.1, 3) * .7; t.sR[0] = .8 + s(.9, 1) * .7; t.torso[0] = s(.6, 2) * .4; k = 18; }
   } else if (a.swim) {
     const s = Math.sin(p * .7);
     t.hips[0] = sp > .5 ? .95 : .25; t.head[0] = sp > .5 ? -.7 : 0; t.aL = [-1.6 + s * 1.1, 0, .5]; t.aR = [-1.6 - s * 1.1, 0, -.5]; t.fL[0] = t.fR[0] = -.4; t.tL[0] = s * .45; t.tR[0] = -s * .45; t.sL[0] = t.sR[0] = .4;
@@ -155,6 +155,7 @@ function poseHuman(h, a, dt) {
     const s = Math.sin(a.punch * Math.PI), L = a.left; t.torso[1] = (L ? -.5 : .5) * s; const x = L ? t.aL : t.aR, y = L ? t.fL : t.fR;
     x[0] = -.5 - s * 1.1; y[0] = -1.7 * (1 - s); const X = L ? t.aR : t.aL, Y = L ? t.fR : t.fL; X[0] = -.7; Y[0] = -1.9; k = 40;
   }
+  if (a.dip > .02) { lift -= a.dip * .55; t.tL[0] -= a.dip * 2; t.tR[0] -= a.dip * 2; t.sL[0] += a.dip * 3.6; t.sR[0] += a.dip * 3.6; t.torso[0] += a.dip * .9; }
   if (a.reach) { t.aL[0] = -1.1; t.fL[0] = -.4; t.torso[0] = .3; }
   const f = 1 - Math.exp(-k * dt);
   for (const j of JOINTS) { const r = h[j].rotation, q = t[j]; r.x += (q[0] - r.x) * f; r.y += (q[1] - r.y) * f; r.z += (q[2] - r.z) * f; }
