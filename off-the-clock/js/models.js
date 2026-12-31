@@ -88,13 +88,14 @@ function humanParts(o) {
   const sh = limb([{ y: -.36, rx: .046, rz: .05 }, { y: -.12, rx: .06, rz: .068, z: -.012 }, { y: .02, rx: .057, rz: .062 }], o.skirt != null ? o.skin : o.legs);
   const bh = o.ben ? .16 : .07;   // work boots come up past the ankle
   sh.slab([{ y: -.42, rx: .058, rz: .07 }, { y: -.42 + bh, rx: .058, rz: .066 }], .2, o.boots);
-  sh.cbox(0, -.415, .06, .112, .07, .2, o.boots); sh.cbox(0, -.4, .125, .104, .05, .09, shade(o.boots, 1.3));
-  sh.cbox(0, -.46, .035, .125, .035, .275, o.sole ?? 0x2a2623);
-  if (o.ben) { sh.cbox(0, -.36, .078, .03, .1, .012, 0x3b3b40); sh.cbox(0, -.462, -.07, .127, .045, .07, o.sole); }
+  const ft = new GB();   // the foot hangs from its own ankle joint, .4 below the knee
+  ft.cbox(0, -.015, .06, .112, .07, .2, o.boots); ft.cbox(0, 0, .125, .104, .05, .09, shade(o.boots, 1.3)); ft.cbox(0, 0, 0, .1, .09, .12, o.boots);
+  ft.cbox(0, -.06, .035, .125, .035, .275, o.sole ?? 0x2a2623);
+  if (o.ben) { sh.cbox(0, -.33, .072, .03, .1, .012, 0x3b3b40); ft.cbox(0, -.062, -.07, .127, .045, .07, o.sole); }
   const r = {
     head: headGeo(o), torso: torsoGeo(o),
     ua: limb([{ y: -.29, rx: .046 }, { y: -.06, rx: .06, rz: .066 }, { y: .03, rx: .054, rz: .062 }], sl).build(), la: la.build(),
-    th: limb([{ y: -.44, rx: .058, rz: .064 }, { y: -.06, rx: .08, rz: .092 }, { y: .04, rx: .074, rz: .084 }], o.skirt != null ? o.skin : o.legs).build(), sh: sh.build(),
+    th: limb([{ y: -.44, rx: .058, rz: .064 }, { y: -.06, rx: .08, rz: .092 }, { y: .04, rx: .074, rz: .084 }], o.skirt != null ? o.skin : o.legs).build(), sh: sh.build(), ft: ft.build(),
   };
   humanGeo.set(k, r); return r;
 }
@@ -105,11 +106,15 @@ function makeHuman(o) {
   const hips = pivot(root, 0, .93, 0), torso = pivot(hips, 0, .02, 0), head = pivot(torso, 0, .57, 0);
   torso.add(m(g.torso)); head.add(m(g.head));
   const arm = s => { const u = pivot(torso, s * .235, .47, 0), l = pivot(u, 0, -.29, 0); u.add(m(g.ua)); l.add(m(g.la)); return [u, l]; };
-  const leg = s => { const u = pivot(hips, s * .092, -.02, 0), l = pivot(u, 0, -.44, 0); u.add(m(g.th)); l.add(m(g.sh)); return [u, l]; };
-  const [aL, fL] = arm(1), [aR, fR] = arm(-1), [tL, sL] = leg(1), [tR, sR] = leg(-1);
-  const hand = pivot(fR, 0, -.31, .02);
-  return { root, hips, torso, head, aL, fL, aR, fR, tL, sL, tR, sR, hand, phase: Math.random() * 6 };
+  const leg = s => { const u = pivot(hips, s * .092, -.02, 0), l = pivot(u, 0, -.44, 0), f = pivot(l, 0, -.4, 0); u.add(m(g.th)); l.add(m(g.sh)); f.add(m(g.ft)); return [u, l, f]; };
+  const [aL, fL] = arm(1), [aR, fR] = arm(-1), [tL, sL, ftL] = leg(1), [tR, sR, ftR] = leg(-1), hand = pivot(fR, 0, -.31, .02);
+  const off = {}; for (const j of JOINTS) off[j] = [0, 0, 0];
+  const calm = o.ben || o.cop, h = { root, hips, torso, head, aL, fL, aR, fR, tL, sL, tR, sR, ftL, ftR, hand, phase: Math.random() * 6, seed: Math.random() * 6, off, offP: [0, 0, 0], key: null, turn: 0, acc: 0, sp: 0, bank: 0, fidT: 2, flSide: 1,
+    style: calm ? { swing: 1, stoop: 0, bounce: 1 } : { swing: rand(.55, 1.3), stoop: rand(-.03, .11), bounce: rand(.7, 1.5) }, prop: null };
+  if (!calm) { const q = Math.random(); h.prop = q < .15 ? 'phone' : q < .3 ? 'bag' : q < .45 ? 'pockets' : null; if (h.prop === 'phone' || h.prop === 'bag') hand.add(h.held = m(HELD[h.prop])); }
+  return h;
 }
+const HELD = (() => { const p = new GB(), b = new GB(); p.cbox(0, -.05, .03, .06, .12, .014, 0x1a1c20); p.cbox(0, -.05, .038, .05, .1, .004, 0x9fd3e0); b.cbox(0, -.22, 0, .1, .26, .3, 0xc8955a); b.cbox(0, -.05, 0, .02, .1, .16, 0x6b4a2c); return { phone: p.build(), bag: b.build() }; })();
 function randomPerson() {
   const hair = pick([0x2a1d16, 0x4d3322, 0x8a5a34, 0xc9a35f, 0x191512, 0x9a9690, 0x7b2f22]);
   const fem = Math.random() < .5, skirt = fem && Math.random() < .35 ? pick([0xb8432f, 0x2f6f86, 0xd9b04a, 0x3f3a44]) : null;
@@ -119,48 +124,6 @@ function randomPerson() {
 }
 const PEOPLE = Array.from({ length: 16 }, randomPerson);
 const COP = { skin: 0xc98d64, hair: 0x2a1d16, cop: true, jacket: 0x35507e, legs: 0x1f2a42, boots: 0x111114 };
-
-// Poses write joint angles straight from a phase, then blend so changes never pop.
-const JOINTS = ['hips', 'torso', 'head', 'aL', 'fL', 'aR', 'fR', 'tL', 'sL', 'tR', 'sR'];
-function poseHuman(h, a, dt) {
-  const t = {}; for (const j of JOINTS) t[j] = [0, 0, 0];
-  let lift = 0, k = 14;
-  const p = h.phase, sp = a.speed || 0;
-  if (a.sit) {
-    t.tL[0] = t.tR[0] = -1.35; t.sL[0] = t.sR[0] = 1.1; t.torso[0] = -.12; t.aL[0] = t.aR[0] = -.95; t.fL[0] = t.fR[0] = -.5; t.aL[2] = .1 - (a.steer || 0) * .3; t.aR[2] = -.1 - (a.steer || 0) * .3;
-  } else if (a.down) {
-    t.aL = [-.4, 0, 1.1]; t.aR = [-.2, 0, -1.3]; t.tL[2] = .25; t.tR[2] = -.15; t.sL[0] = .5; t.head[1] = .5; k = 10;
-    if (a.flail > 1.5) { const f = Math.min(1, a.flail / 9), q = performance.now() / 95 + h.phase * 9, s = (n, m) => Math.sin(q * n + m) * f; t.aL = [-.9 + s(1, 0) * 1.3, 0, 1 + s(.8, 1) * .7]; t.aR = [-.9 + s(1.1, 2) * 1.3, 0, -1 + s(.7, 3) * .7]; t.fL[0] = -.6 + s(1.3, 1) * .6; t.fR[0] = -.6 + s(1.2, 4) * .6; t.tL[0] = -.3 + s(.9, 2) * .8; t.tR[0] = -.3 + s(1, 5) * .8; t.sL[0] = .8 + s(1.1, 3) * .7; t.sR[0] = .8 + s(.9, 1) * .7; t.torso[0] = s(.6, 2) * .4; k = 18; }
-  } else if (a.swim) {
-    const s = Math.sin(p * .7);
-    t.hips[0] = sp > .5 ? .95 : .25; t.head[0] = sp > .5 ? -.7 : 0; t.aL = [-1.6 + s * 1.1, 0, .5]; t.aR = [-1.6 - s * 1.1, 0, -.5]; t.fL[0] = t.fR[0] = -.4; t.tL[0] = s * .45; t.tR[0] = -s * .45; t.sL[0] = t.sR[0] = .4;
-  } else if (a.air) {
-    t.tL[0] = -.75; t.sL[0] = 1; t.tR[0] = .15; t.sR[0] = .6; t.aL = [-.5, 0, .7]; t.aR = [-.5, 0, -.7]; t.fL[0] = t.fR[0] = -.6; t.torso[0] = .1;
-  } else if (sp > .25) {
-    const run = smooth((sp - 2) / 4.5), s = Math.sin(p), c = Math.cos(p), A = lerp(.42, .95, run);
-    t.tL[0] = -s * A - run * .15; t.tR[0] = s * A - run * .15;
-    t.sL[0] = Math.max(0, c) * lerp(.7, 1.6, run) + run * .15; t.sR[0] = Math.max(0, -c) * lerp(.7, 1.6, run) + run * .15;
-    t.aL[0] = s * A * .85; t.aR[0] = -s * A * .85; t.aL[2] = .1; t.aR[2] = -.1; t.fL[0] = t.fR[0] = lerp(-.25, -1.45, run);
-    t.torso[0] = lerp(.03, .22, run); t.torso[1] = s * .12; t.hips[1] = -s * .08; t.head[0] = -t.torso[0] * .7; t.head[1] = -s * .08;
-    lift = Math.abs(c) * lerp(.02, .06, run) - .03; k = 22;
-  } else {
-    const b = Math.sin(performance.now() / 900 + h.phase);
-    t.torso[0] = .015 + b * .015; t.aL[2] = .1 + b * .015; t.aR[2] = -.1 - b * .015; t.fL[0] = t.fR[0] = -.18; t.tL[2] = .05; t.tR[2] = -.05;
-    if (a.lean) { t.aL = [-.62, -.25, .22]; t.fL = [-1.25, -1.05, 0]; t.aR = [-.5, .25, -.22]; t.fR = [-1.3, 1.05, 0]; }
-    if (a.cower) { t.torso[0] = .8; t.tL[0] = t.tR[0] = -1.3; t.sL[0] = t.sR[0] = 1.9; lift = -.4; t.aL = [-2.3, 0, .3]; t.aR = [-2.3, 0, -.3]; t.fL[0] = t.fR[0] = -1.5; }
-    if (a.hail) { t.aR = [-2.8, 0, -.15 + Math.sin(performance.now() / 130) * .2]; t.fR[0] = -.1; }
-  }
-  if (a.aim) { t.aR = [-1.5 - (a.pitch || 0), .12, 0]; t.fR[0] = -.05; if (a.two) { t.aL = [-1.3 - (a.pitch || 0), -.62, 0]; t.fL[0] = -.35; } t.torso[1] = 0; k = 26; }
-  if (a.punch > 0) {
-    const s = Math.sin(a.punch * Math.PI), L = a.left; t.torso[1] = (L ? -.5 : .5) * s; const x = L ? t.aL : t.aR, y = L ? t.fL : t.fR;
-    x[0] = -.5 - s * 1.1; y[0] = -1.7 * (1 - s); const X = L ? t.aR : t.aL, Y = L ? t.fR : t.fL; X[0] = -.7; Y[0] = -1.9; k = 40;
-  }
-  if (a.dip > .02) { lift -= a.dip * .55; t.tL[0] -= a.dip * 2; t.tR[0] -= a.dip * 2; t.sL[0] += a.dip * 3.6; t.sR[0] += a.dip * 3.6; t.torso[0] += a.dip * .9; }
-  if (a.reach) { t.aL[0] = -1.1; t.fL[0] = -.4; t.torso[0] = .3; }
-  const f = 1 - Math.exp(-k * dt);
-  for (const j of JOINTS) { const r = h[j].rotation, q = t[j]; r.x += (q[0] - r.x) * f; r.y += (q[1] - r.y) * f; r.z += (q[2] - r.z) * f; }
-  h.hips.position.y += (.93 + lift - (a.sit ? .5 : 0) - h.hips.position.y) * f;
-}
 
 // ---------- vehicles ----------
 // lo: body sections back to front. cab: [rear base, rear roof, front roof, windscreen base], base y, roof y, half widths.
@@ -205,6 +168,7 @@ function carGeo(type) {
   if (s.open) {
     D.box(-.72, y0 + .005, -.78, .72, y0 + .02, .6, 0x1a1614);
     for (const x of [-.38, .38]) { D.box(x - .27, y0 - .1, -.72, x + .27, y0 + .34, -.5, 0x7a3f28); }
+    D.at(.38, y0 + .04, .16, 0, -1.05); for (let i = 0; i < 8; i++) { const b = i / 8 * TAU; D.cbox(Math.cos(b) * .165, Math.sin(b) * .165, 0, .06, .06, .03, 0x1b1b1e); } D.cbox(0, 0, 0, .3, .035, .02, 0x3a3a3e); D.reset();
     const q = [[-hw, y0, zd], [hw, y0, zd], [hW, y1, zc + .1], [-hW, y1, zc + .1]];
     D.inset(q, .02, .04, .98, .92, 0x6f909c, 0); D.quad(q[1], q[0], q[3], q[2], 0x506a75);
     D.quad(q[3], q[2], [hW, y1 + .04, zc + .06], [-hW, y1 + .04, zc + .06], 0xc9ccd0); D.quad(q[2], q[3], [-hW, y1 + .04, zc + .06], [hW, y1 + .04, zc + .06], 0xc9ccd0);
@@ -247,22 +211,29 @@ function makeCarMesh(type, color) {
 }
 
 // ---------- weapons ----------
+// hold picks the stance, kick the recoil, mag the rounds between reloads.
 const WEAPONS = {
   fists: { name: 'Fists', dmg: 26, rate: .36, range: 1.7 },
-  pistol: { name: 'Pistol', dmg: 34, rate: .3, range: 60, ammo: 40, spread: .012 },
-  smg: { name: 'SMG', dmg: 15, rate: .085, range: 50, ammo: 150, spread: .035, auto: true, two: true },
-  launcher: { name: 'Launcher', rate: 1.1, range: 120, ammo: 6, rocket: true, two: true },
+  pistol: { name: 'Pistol', dmg: 34, rate: .24, range: 60, ammo: 48, mag: 12, load: 1.1, spread: .012, hold: 'pistol', kick: 1, price: 60 },
+  revolver: { name: 'Revolver', dmg: 85, rate: .52, range: 75, ammo: 24, mag: 6, load: 1.7, spread: .008, hold: 'pistol', kick: 2, price: 140 },
+  shotgun: { name: 'Shotgun', dmg: 17, pellets: 8, rate: .8, range: 34, ammo: 24, mag: 6, load: 1.9, spread: .075, hold: 'smg', kick: 2.4, pump: true, price: 220 },
+  smg: { name: 'SMG', dmg: 15, rate: .08, range: 50, ammo: 150, mag: 30, load: 1.3, spread: .035, auto: true, hold: 'smg', kick: .8, price: 260 },
+  rifle: { name: 'Rifle', dmg: 30, rate: .115, range: 95, ammo: 120, mag: 30, load: 1.5, spread: .016, auto: true, hold: 'smg', kick: 1.1, price: 400 },
+  launcher: { name: 'Launcher', rate: 1.1, range: 120, ammo: 6, mag: 1, load: 1.6, rocket: true, hold: 'launcher', kick: 2, price: 600 },
 };
 const WEAPON_GEO = (() => {
   const mk = f => { const g = new GB(); f(g); return g.build(); };  // barrel along -y, matching a straight arm
   return {
     pistol: mk(g => { g.cbox(0, -.1, .03, .035, .24, .05, 0x4a4d52); g.cbox(0, -.01, -.03, .032, .06, .12, 0x2a2320); }),
+    revolver: mk(g => { g.cbox(0, -.17, .04, .03, .25, .035, 0x8d9296); g.cbox(0, -.17, .012, .018, .22, .02, 0x6d7276); g.cbox(0, -.02, .025, .058, .085, .062, 0x767b80); g.cbox(0, .035, .045, .03, .05, .05, 0x6d7276); g.cbox(0, .02, -.045, .036, .06, .12, 0x6b3f22); g.cbox(0, -.29, .064, .01, .02, .018, 0x3a3d40); }),
+    shotgun: mk(g => { g.cbox(0, -.4, .045, .03, .6, .03, 0x34373b); g.cbox(0, -.34, .01, .026, .46, .026, 0x2a2c2f); g.cbox(0, -.32, .005, .055, .17, .05, 0x7a4a28); g.cbox(0, -.02, .025, .046, .24, .08, 0x3d4044); g.cbox(0, .1, -.01, .038, .1, .06, 0x7a4a28); g.cbox(0, .23, -.025, .042, .2, .1, 0x7a4a28); }),
+    rifle: mk(g => { g.cbox(0, -.05, .03, .045, .3, .075, 0x2f3236); g.cbox(0, -.28, .035, .05, .2, .055, 0x8a5a34); g.cbox(0, -.48, .04, .022, .24, .022, 0x26282b); g.cbox(0, -.56, .065, .012, .02, .04, 0x26282b); g.cbox(0, -.13, -.055, .034, .07, .13, 0x3f4246); g.cbox(0, -.155, -.13, .034, .07, .07, 0x3f4246); g.cbox(0, .02, -.04, .034, .05, .11, 0x8a5a34); g.cbox(0, .2, .01, .04, .22, .08, 0x8a5a34); g.cbox(0, -.02, .078, .02, .05, .02, 0x26282b); }),
     smg: mk(g => { g.cbox(0, -.14, .03, .05, .4, .07, 0x3d4044); g.cbox(0, -.4, .03, .025, .16, .025, 0x26282b); g.cbox(0, -.12, -.09, .035, .06, .2, 0x26282b); g.cbox(0, .02, -.04, .035, .06, .12, 0x2a2320); }),
     launcher: mk(g => { g.at(0, -.1, .1); g.tube([{ y: -.7, rx: .085 }, { y: .5, rx: .085 }], 7, 0x59684a); g.tube([{ y: -.86, rx: .055 }, { y: -.7, rx: .075 }], 7, 0xc8322b); g.reset(); g.cbox(0, -.05, .0, .04, .06, .14, 0x26282b); }),
   };
 })();
 const PICKUP_GEO = {
-  pistol: WEAPON_GEO.pistol, smg: WEAPON_GEO.smg, launcher: WEAPON_GEO.launcher,
+  ...WEAPON_GEO,
   coffee: (() => { const g = new GB(); g.tube([{ y: -.16, rx: .08 }, { y: .12, rx: .11 }], 8, i => 0xf1ece0); g.tube([{ y: -.06, rx: .1 }, { y: .04, rx: .112 }], 8, 0xc8322b); g.tube([{ y: .12, rx: .12 }, { y: .16, rx: .1 }], 8, 0x3a2a20); return g.build(); })(),
   cash: (() => { const g = new GB(); g.cbox(0, 0, 0, .3, .06, .16, 0x7da35c); g.cbox(0, 0, 0, .06, .07, .17, 0xf1ece0); return g.build(); })(),
   aviators: (() => {

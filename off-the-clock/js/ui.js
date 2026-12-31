@@ -29,7 +29,7 @@ addEventListener('mousedown', e => { if (document.pointerLockElement && e.button
 function press(k) {
   if (G.mode !== 'play') return; TCH.held.add(k);
   if (k === 'fire') INP.firePress = true; if (k === 'jump') INP.jump = true; if (k === 'use') INP.use = true;
-  if (k === 'swap' && !P.car) cycleWeapon(); if (k === 'radio' && P.car) AUDIO.nextStation();
+  if (k === 'swap' && !P.car) cycleWeapon(); if (k === 'radio') { if (P.car) AUDIO.nextStation(); else reloadGun(); }
 }
 function release(k) { TCH.held.delete(k); }
 for (const b of document.querySelectorAll('[data-k]')) {
@@ -81,13 +81,13 @@ const MS = 1.25, mapImg = document.createElement('canvas'); mapImg.width = (W.X1
 const mini = $('mini'), mg = mini.getContext('2d'); mini.width = mini.height = 132;
 const dot = (g, x, y, r, c) => { g.fillStyle = '#111'; g.fillRect(x - r - 1, y - r - 1, r * 2 + 2, r * 2 + 2); g.fillStyle = c; g.fillRect(x - r, y - r, r * 2, r * 2); };
 const letter = (g, x, y, s, bg, fg = '#fff', z = 13) => { dot(g, x, y, z / 2, bg); g.fillStyle = fg; g.font = `700 ${z - 3}px Arial,sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(s, x, y + 1); };
-const PLACES = () => [[W.places.clinic, 'C', '#0f7a6c'], [W.places.police, 'P', '#1e3a6b'], ...W.sprays.map(s => [s, 'R', '#d8431f'])];
+const PLACES = () => [[W.places.clinic, 'C', '#0f7a6c'], [W.places.police, 'P', '#1e3a6b'], [W.places.guns, 'G', '#3f5230'], ...W.sprays.map(s => [s, 'R', '#d8431f'])];
 function drawMini() {
   const S = 132, h = S / 2, k = P.car ? .72 : 1.05, th = CAM.yaw + Math.PI, c = Math.cos(th), s = Math.sin(th), g = mg; g.imageSmoothingEnabled = false; g.fillStyle = '#2b7488'; g.fillRect(0, 0, S, S);
   g.save(); g.translate(h, h); g.rotate(th); g.scale(k / MS, k / MS); g.drawImage(mapImg, -(P.x - W.X0) * MS, -(P.z - W.Z0) * MS); g.restore();
   const put = (x, z, edge, f) => { let dx = (x - P.x) * k, dz = (z - P.z) * k, X = dx * c - dz * s, Y = dx * s + dz * c; const m = Math.max(Math.abs(X), Math.abs(Y)) / (h - 8); if (m > 1) { if (!edge) return; X /= m; Y /= m; } f(Math.round(h + X), Math.round(h + Y)); };
   for (const [p, l, col] of PLACES()) put(p.x, p.z, false, (x, y) => letter(g, x, y, l, col));
-  for (const p of pickups) if (p.wait > 0) continue; else if (p.type === 'aviators') put(p.x, p.z, false, (x, y) => dot(g, x, y, 2, '#f4f8fc')); else if (WEAPONS[p.type]) put(p.x, p.z, false, (x, y) => dot(g, x, y, 2, '#ff7a3c'));
+  for (const p of pickups) if (p.wait > 0 || p.price) continue; else if (p.type === 'aviators') put(p.x, p.z, false, (x, y) => dot(g, x, y, 2, '#f4f8fc')); else if (WEAPONS[p.type]) put(p.x, p.z, false, (x, y) => dot(g, x, y, 2, '#ff7a3c'));
   if (P.last && !P.car && !P.last.gone && !P.last.dead) put(P.last.x, P.last.z, true, (x, y) => dot(g, x, y, 3, '#8fd0ff'));
   if (heatLevel()) { const b = Math.floor(G.t * 5) % 2 ? '#ff3a2c' : '#3a7bff'; for (const o of cars) if (o.driver === 'cop') put(o.x, o.z, false, (x, y) => dot(g, x, y, 3, b)); for (const o of peds) if (o.kind === 'cop' && !o.dead) put(o.x, o.z, false, (x, y) => dot(g, x, y, 2, b)); }
   if (FARE.to) put(FARE.to[0], FARE.to[1], true, (x, y) => dot(g, x, y, 4, '#ffd23a'));
@@ -97,7 +97,7 @@ function drawBig() {
   const c = $('bigmap'), g = c.getContext('2d'); c.width = mapImg.width; c.height = mapImg.height; g.drawImage(mapImg, 0, 0); const at = (x, z) => [(x - W.X0) * MS, (z - W.Z0) * MS];
   g.textAlign = 'center'; g.font = '800 34px "Saira Extra Condensed",sans-serif'; g.lineWidth = 6; g.strokeStyle = 'rgba(20,18,15,.75)'; g.fillStyle = '#fff';
   const mid = (i, j) => at((W.xs[i] + W.xs[i + 1]) / 2, (W.zs[j] + W.zs[j + 1]) / 2); for (const [n, i, j, dx] of [['The Rise', 1, 1, 0], ['Fennel Park', 1, 3, 50], ['Cannery Docks', 6, 3, 40], ['Lantern Row', 4, 2, 0], ['Sandbar', 5, 6, 40], ['The Works', 4, 0, 0], ['Old Quarter', 6, 5, 0]]) { const [x, y] = mid(i, j); g.strokeText(n, x + dx, y); g.fillText(n, x + dx, y); }
-  for (const [p, l, col] of PLACES()) letter(g, ...at(p.x, p.z), l, col, '#fff', 30); for (const p of pickups) if (WEAPONS[p.type] && p.fixed) dot(g, ...at(p.x, p.z), 6, '#ff7a3c'); if (FARE.to) dot(g, ...at(FARE.to[0], FARE.to[1]), 9, '#ffd23a');
+  for (const [p, l, col] of PLACES()) letter(g, ...at(p.x, p.z), l, col, '#fff', 30); for (const p of pickups) if (WEAPONS[p.type] && p.fixed && !p.price) dot(g, ...at(p.x, p.z), 6, '#ff7a3c'); if (FARE.to) dot(g, ...at(FARE.to[0], FARE.to[1]), 9, '#ffd23a');
   const [x, y] = at(P.x, P.z); g.save(); g.translate(x, y); g.rotate(Math.PI - P.yaw); g.fillStyle = '#c8281e'; g.strokeStyle = '#fff'; g.lineWidth = 5; g.beginPath(); g.moveTo(0, -22); g.lineTo(15, 18); g.lineTo(0, 9); g.lineTo(-15, 18); g.closePath(); g.stroke(); g.fill(); g.restore();
 }
 
@@ -109,8 +109,8 @@ function updateHud(dt) {
   if (toastT > 0 && (toastT -= dt) <= 0) $('toast').classList.remove('on'); if (G.mode !== 'play') return; if ((hudT -= dt) > 0) return; hudT = .033;
   drawMini(); const h = Math.floor(G.hour), m = Math.floor((G.hour % 1) * 60 / 5) * 5; put('clock', `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`); put('cash', '$' + G.cash.toLocaleString('en-US'));
   sty('hpbar', '--v', Math.round(P.hp) + '%'); cls('hpbar', 'low', P.hp < 30); const lv = heatLevel(); cls('heat', 'on', lv > 0); cls('heat', 'cool', lv > 0 && G.t - G.seen > 2); for (let i = 0; i < 5; i++) cls('h' + i, 'lit', i < lv);
-  cls('hud', 'car', !!P.car); cls('hud', 'arrows', SET.steer === 'arrows'); const w = P.weapon; put('wname', WEAPONS[w].name); put('firebtn', w === 'fists' ? 'HIT' : 'FIRE'); put('wammo', w === 'fists' ? '' : String(P.ammo[w])); cls('cross', 'on', !P.car && w !== 'fists');
-  if (P.car) { put('speed', String(Math.round(Math.abs(P.car.vf) * 3.6))); sty('cond', '--v', clamp(Math.round(P.car.hp), 0, 100) + '%'); } const near = !P.car && !P.enter && !G.over && nearestCar(3); cls('usebtn', 'hide', !near); put('prompt', TOUCH || !near ? '' : 'F  Get in'); cls('hud', 'bust', G.bust > .3);
+  cls('hud', 'car', !!P.car); cls('hud', 'arrows', SET.steer === 'arrows'); const w = P.weapon; put('wname', WEAPONS[w].name); put('firebtn', w === 'fists' ? 'HIT' : 'FIRE'); put('wammo', w === 'fists' ? '' : P.reload > 0 ? 'loading' : `${P.mag[w]} / ${P.ammo[w] - P.mag[w]}`); cls('cross', 'on', !P.car && w !== 'fists');
+  if (P.car) { put('speed', String(Math.round(Math.abs(P.car.vf) * 3.6))); sty('cond', '--v', clamp(Math.round(P.car.hp), 0, 100) + '%'); } const near = !P.car && !P.enter && !G.over && nearestCar(3); const of = !P.car && G.offer && offerOf(G.offer); cls('usebtn', 'hide', !near && !of); put('usebtn', of ? 'BUY' : 'GET IN'); put('prompt', of ? `${TOUCH ? '' : 'F  '}${of.label}, $${of.cost}` : TOUCH || !near ? '' : 'F  Get in'); cls('hud', 'bust', G.bust > .3);
   const z = W.zoneName(P.x, P.z); if (z !== zoneWas) { zoneWas = z; $('zone').textContent = z; $('zone').classList.remove('on'); void $('zone').offsetWidth; $('zone').classList.add('on'); }
 }
 function stampOver(k) { $('stamp').textContent = k === 'booked' ? 'Booked' : 'Clocked out'; $('over').classList.add('on'); }
@@ -118,16 +118,16 @@ function hideOver() { $('over').classList.remove('on'); }
 
 // ---------- menus ----------
 const show = (id, v) => { $(id).hidden = !v; };
-function startGame() { AUDIO.init(); G.mode = 'play'; show('menu', false); show('hud', true); CAM.pitch = .16; CAM.yaw = P.yaw = Math.PI; CAM.idle = 0; popT = 0; toast(TOUCH ? 'Left thumb moves. Drag the right side to look.' : 'WASD moves. Click to look around. F gets in cars.'); }
-function openPause() { if (G.over) return; $('toast').classList.remove('on'); G.mode = 'pause'; dropAll(); if (document.exitPointerLock) document.exitPointerLock(); drawBig(); $('sAvi').textContent = `${G.found.length} of ${AVI.length}`; $('sAir').textContent = G.bestAir ? G.bestAir.toFixed(1) + ' s' : 'None yet'; $('sCash').textContent = '$' + G.cash.toLocaleString('en-US'); show('hud', false); show('pause', true); }
+function startGame() { AUDIO.init(); G.mode = 'play'; show('menu', false); show('hud', true); CAM.pitch = .16; CAM.yaw = P.yaw = Math.PI; CAM.idle = 0; popT = 0; if (P.ammo.pistol > 0) setWeapon('pistol'); toast(TOUCH ? 'Left thumb moves. Drag the right side to look.' : 'WASD moves. Click to look around. F gets in cars.'); }
+function openPause() { if (G.over) return; save(); $('toast').classList.remove('on'); G.mode = 'pause'; dropAll(); if (document.exitPointerLock) document.exitPointerLock(); drawBig(); $('sAvi').textContent = `${G.found.length} of ${AVI.length}`; $('sAir').textContent = G.bestAir ? G.bestAir.toFixed(1) + ' s' : 'None yet'; $('sCash').textContent = '$' + G.cash.toLocaleString('en-US'); show('hud', false); show('pause', true); }
 function resume() { G.mode = 'play'; show('pause', false); show('hud', true); dropAll(); AUDIO.init(); }
 $('play').addEventListener('click', startGame); $('resume').addEventListener('click', resume); $('pausebtn').addEventListener('click', openPause);
 $('help').addEventListener('click', () => { const v = $('controls').hidden; show('controls', v); $('help').setAttribute('aria-expanded', v); });
 $('full').addEventListener('click', async () => { try { if (document.fullscreenElement) await document.exitFullscreen(); else { await document.documentElement.requestFullscreen(); if (screen.orientation && screen.orientation.lock) await screen.orientation.lock('landscape'); } } catch (e) { /* the frame or phone does not allow it */ } });
 if (!document.fullscreenEnabled) show('full', false);
-for (const [id, key] of [['oSens', 'sens'], ['oSfx', 'sfx'], ['oMusic', 'music'], ['oPixel', 'pixel'], ['oSteer', 'steer'], ['oInvert', 'invert']]) {
+for (const [id, key] of [['oSens', 'sens'], ['oSfx', 'sfx'], ['oMusic', 'music'], ['oPixel', 'pixel'], ['oSteer', 'steer'], ['oInvert', 'invert'], ['oGore', 'gore']]) {
   const e = $(id); if (e.type === 'checkbox') e.checked = SET[key]; else e.value = SET[key];
-  e.addEventListener('input', () => { SET[key] = e.type === 'checkbox' ? e.checked : e.tagName === 'SELECT' && key === 'steer' ? e.value : +e.value; if (key === 'pixel') resize(); AUDIO.volumes(); save(); });
+  e.addEventListener('input', () => { SET[key] = e.type === 'checkbox' ? e.checked : e.tagName === 'SELECT' && key === 'steer' ? e.value : +e.value; if (key === 'pixel') resize(); if (key === 'gore' && !SET.gore) { clearGore(); heal(P.h); } AUDIO.volumes(); save(); });
 }
 document.body.classList.toggle('touch', TOUCH);
 

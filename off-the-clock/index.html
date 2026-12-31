@@ -119,7 +119,7 @@ dt{font-weight:800}dd{margin:0}
     <div class="sub"><button id="help" aria-expanded="false" aria-controls="controls">Controls</button><button id="full">Full screen</button></div>
     <div id="controls" hidden>
       <dl><dt>Touch</dt><dd>Left thumb moves or steers. Drag the right side to look. Buttons do the rest.</dd>
-      <dt>Keys</dt><dd>WASD move and drive, mouse look, click attack, Shift run, Space jump or handbrake, F get in or out, Q weapon, H horn, R radio, Esc map</dd>
+      <dt>Keys</dt><dd>WASD move and drive, mouse look, click attack, Shift run, Space jump or handbrake, F get in or out, Q weapon, R reload or radio, H horn, Esc map</dd>
       <dt>Pad</dt><dd>Sticks and triggers, Y get in or out, A jump</dd></dl>
     </div>
     <div class="holes" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
@@ -157,7 +157,7 @@ dt{font-weight:800}dd{margin:0}
 <section id="pause" hidden>
   <div id="pcols">
     <div><canvas id="bigmap" aria-label="Map of Port Vesper"></canvas>
-      <div class="key"><span><b style="background:#c8281e"></b>Ben</span><span><b style="background:#d8431f">R</b>Respray, clears heat</span><span><b style="background:#0f7a6c">C</b>Clinic</span><span><b style="background:#1e3a6b">P</b>Police</span><span><b style="background:#ff7a3c"></b>Weapon</span></div></div>
+      <div class="key"><span><b style="background:#c8281e"></b>Ben</span><span><b style="background:#d8431f">R</b>Respray, clears heat</span><span><b style="background:#0f7a6c">C</b>Clinic</span><span><b style="background:#1e3a6b">P</b>Police</span><span><b style="background:#3f5230">G</b>Guns</span><span><b style="background:#ff7a3c"></b>Weapon</span></div></div>
     <div><h2>On a break</h2>
       <div id="stats"><span><b id="sCash"></b>Cash</span><span><b id="sAvi"></b>Lost aviators</span><span><b id="sAir"></b>Best air</span></div>
       <button class="go" id="resume">Back to it</button>
@@ -166,6 +166,7 @@ dt{font-weight:800}dd{margin:0}
       <label class="row">Pixels <select id="oPixel"><option value="160">Chunky</option><option value="240">Classic</option><option value="400">Sharper</option></select></label>
       <label class="row">Effects volume <input id="oSfx" type="range" min="0" max="1" step=".05"></label>
       <label class="row">Radio volume <input id="oMusic" type="range" min="0" max="1" step=".05"></label>
+      <label class="row">Blood and gore <input id="oGore" type="checkbox"></label>
       <label class="row">Invert look <input id="oInvert" type="checkbox"></label>
     </div>
   </div>
@@ -173,9 +174,11 @@ dt{font-weight:800}dd{margin:0}
 <script src="js/three.min.js"></script>
 <script src="js/core.js"></script>
 <script src="js/world.js"></script>
+<script src="js/anim.js"></script>
 <script src="js/models.js"></script>
 <script src="js/audio.js"></script>
 <script src="js/game.js"></script>
+<script src="js/gore.js"></script>
 <script src="js/ui.js"></script>
 </body>
 </html>

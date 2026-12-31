@@ -298,7 +298,7 @@ const adTex = canvasTex(256, 256, g => {
 
 const lam = o => retro(new THREE.MeshLambertMaterial({ vertexColors: true, ...o }));
 const MAT = {
-  vc: lam({}),
+  vc: lam({}), sway: lam({}),
   corr: lam({ map: TEX.corr }), roof: lam({ map: TEX.roof }), wood: lam({ map: TEX.wood }),
   sign: lam({ map: signTex, emissiveMap: signTex, emissive: 0xffffff, emissiveIntensity: 0 }),
   ad: lam({ map: adTex, emissiveMap: adTex, emissive: 0xffffff, emissiveIntensity: 0 }),
@@ -306,4 +306,15 @@ const MAT = {
 };
 for (const k of ['road', 'cross', 'asphalt', 'walk', 'grass', 'sand', 'concrete', 'plaza', 'dirt', 'rock']) MAT[k] = lam({ map: TEX[k] });
 for (const k in FACADES) MAT[k] = lam({ map: FACADES[k].map, emissiveMap: FACADES[k].glow, emissive: 0xffffff, emissiveIntensity: 0 });
+// Trees lean about in the breeze, each on its own beat.
+const BREEZE = { value: 0 };
+{
+  const base = MAT.sway.onBeforeCompile;
+  MAT.sway.onBeforeCompile = q => { base(q); q.uniforms.uT = BREEZE; q.vertexShader = 'uniform float uT;\n' + q.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+    #ifdef USE_INSTANCING
+      { float k = max(0., position.y - .8), f = instanceMatrix[3].x * .31 + instanceMatrix[3].z * .17; k = k * k * .0045;
+        transformed.x += (sin(uT * 1.25 + f) + .4 * sin(uT * 3.1 + f * 2. + position.z * 2.)) * k; transformed.z += sin(uT * .95 + f * 1.7) * k * .7; }
+    #endif`); };
+  MAT.sway.customProgramCacheKey = () => 'sway';
+}
 const GLOW_MATS = ['sign', 'ad', 'shop', ...Object.keys(FACADES)];

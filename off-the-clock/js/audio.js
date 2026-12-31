@@ -63,7 +63,15 @@ const AUDIO = (() => {
     init, volumes, STATIONS,
     crash: on((t, v, x, z) => { const k = vol(x, z); if (k < .02) return; hiss(t, .16 + v * .35, 'lowpass', 3200, 240, v * .9 * k); tone(t, .15, 'square', 130, 50, v * .3 * k); if (v > .4) hiss(t + .05, .35, 'highpass', 4200, 6000, v * .25 * k); }),
     boom: on((t, x, z) => { const k = Math.max(.1, vol(x, z, 160)); hiss(t, 1.5, 'lowpass', 1600, 50, 1.2 * k); tone(t, .7, 'sine', 100, 26, 1 * k); }),
-    shot: on((t, w, x, z) => { const k = Math.max(.06, vol(x, z, 90)); if (w === 'launcher') { hiss(t, .7, 'bandpass', 500, 2000, .7 * k); return; } hiss(t, w === 'smg' ? .09 : .17, 'lowpass', 6500, 500, .55 * k); tone(t, .07, 'square', 260, 60, .25 * k); }),
+    shot: on((t, w, x, z) => {
+      const k = Math.max(.06, vol(x, z, 90)); if (w === 'launcher') { hiss(t, .7, 'bandpass', 500, 2000, .7 * k); return; }
+      const [len, top, end, v, f, tail] = { smg: [.08, 6500, 700, .5, 300, .1], revolver: [.24, 5200, 260, .85, 170, .5], shotgun: [.3, 4200, 180, 1, 130, .6], rifle: [.13, 8000, 500, .7, 220, .35] }[w] || [.16, 6500, 500, .55, 260, .2];
+      hiss(t, len, 'lowpass', top, end, v * k); tone(t, .06 + len * .3, 'square', f, f * .22, v * .45 * k); hiss(t + .03, tail, 'lowpass', 900, 120, v * .3 * k);
+    }),
+    squelch: on((t, x, z) => { const k = vol(x, z, 40); if (k < .03) return; hiss(t, .09, 'lowpass', 1100, 200, .5 * k); hiss(t + .05, .14, 'bandpass', 620, 240, .35 * k); }),
+    reload: on((t, len) => { hiss(t + len * .15, .05, 'highpass', 1700, 2600, .3); hiss(t + len * .74, .06, 'highpass', 1400, 2300, .35); tone(t + len * .74, .05, 'square', 190, 120, .1); hiss(t + len * .9, .05, 'highpass', 2500, 3600, .3); }),
+    pump: on(t => { hiss(t, .06, 'bandpass', 1500, 900, .4); hiss(t + .13, .06, 'bandpass', 1100, 1900, .42); }),
+    empty: on(t => hiss(t, .03, 'highpass', 2600, 3200, .25)),
     splash: on(t => hiss(t, .8, 'bandpass', 900, 300, .8)),
     thud: on((t, x, z) => { const k = vol(x, z); tone(t, .12, 'sine', 170, 55, .8 * k); hiss(t, .07, 'lowpass', 1400, 400, .4 * k); }),
     whoosh: on(t => hiss(t, .13, 'bandpass', 700, 1500, .22)),

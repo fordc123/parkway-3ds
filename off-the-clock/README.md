@@ -21,6 +21,7 @@ Open `index.html` in a browser. There is no build step and no server.
 | Jump / drift | JUMP / DRIFT | Space | A |
 | Get in or out | GET IN / EXIT | F | Y |
 | Weapon | Tap its name | Q | RB |
+| Reload | Automatic | R | D-pad left |
 | Horn, radio | Buttons | H, R | L3, D-pad left |
 | Map and settings | Pause | Esc | Start |
 
@@ -29,7 +30,9 @@ Open `index.html` in a browser. There is no build step and no server.
 - `js/core.js`: maths, mesh builder, textures, materials
 - `js/world.js`: the town, its height grid, colliders and street graph
 - `js/models.js`: people, vehicles, weapons, props
+- `js/anim.js`: character animation, inverse kinematics, car doors
 - `js/game.js`: rendering, physics, traffic, police, combat, camera
+- `js/gore.js`: blood, wounds, severed limbs (switch off under Pause)
 - `js/audio.js`: synthesised effects and radio
 - `js/ui.js`: input, HUD, maps, menus
 - `js/three.min.js`: three.js r128 (MIT)

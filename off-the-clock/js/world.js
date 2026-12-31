@@ -559,7 +559,15 @@ const W = (() => {
     box(lx - 6, lz - 6, lx + 6, lz + 6, ly + 1.1); box(lx - 2.4, lz - 2.4, lx + 2.4, lz + 2.4, ly + 24);
     places.lighthouse = { x: lx, z: lz, y: ly + 22.6 };
     spots.push([lx - 4.5, lz + 4, ly + 1.1]); ramp(xs[6] + 30, zb + 30, 6, 12, 3.2, 1); ramp(xs[2] - 10, zb + 32, 6, 12, 3.2, 3);
-    pickupSpots.push(['pistol', xs[1] + 20, zb + 40]);
+    pickupSpots.push(['pistol', xs[1] + 20, zb + 40], ['shotgun', pierX - 3, ez + 19, y], ['revolver', lx - 6, lz + 11], ['rifle', (xs[7] + xs[8]) / 2 + 8, (zs[1] + zs[3]) / 2 - 4]);
+    {   // surplus stand on the promenade, counter facing the road
+      const x = xs[4] + 12, z = zs[NZ - 1] + 11.5, Y = terrain(x, z);
+      vbox(x - 3.6, Y, z, x + 3.6, Y + .92, z + .7, 0x6d7a4c); vbox(x - 3.7, Y + .92, z - .08, x + 3.7, Y + 1, z + .76, 0x8a6a45); vbox(x - 3.6, Y, z + 2.5, x + 3.6, Y + 2.6, z + 2.62, 0xb9b08c);
+      for (const s of [-1, 1]) for (const k of [-.45, 2.45]) vbox(x + s * 3.55 - .06, Y, z + k - .06, x + s * 3.55 + .06, Y + 2.6, z + k + .06, 0x4a3a2a);
+      for (let k = 0; k < 8; k++) vbox(x - 3.8 + k * .95, Y + 2.6, z - .7, x - 3.8 + (k + 1) * .95, Y + 2.7, z + 2.8, k % 2 ? 0xe9ddc4 : 0x6d7a4c, { bottom: true });
+      vbox(x - 3.2, Y, z + 1.5, x - 2.1, Y + .7, z + 2.3, 0x5a4a30); vbox(x + 2.2, Y, z + 1.6, x + 3.3, Y + .5, z + 2.3, 0x4d5a38);
+      box(x - 3.7, z - .05, x + 3.7, z + .75, Y + 1); box(x - 3.7, z + 2.4, x + 3.7, z + 2.7, Y + 2.7); places.guns = { x, z, y: Y };
+    }
   }
   // East quay: cranes and boxes
   for (let j = 0; j < NZ - 1; j += 2) {
