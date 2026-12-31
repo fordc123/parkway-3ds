@@ -585,11 +585,29 @@ const W = (() => {
 
   // Harp City: low dark buildings and a great deal of neon.
   const DUSK = [0x5b4a6b, 0x6b4a58, 0x4a5470, 0x70505a, 0x55495e, 0x7a5a52], TUBE = [0xff3f8e, 0x35d6e8, 0xffb13a, 0xb35cff, 0xff5a4a, 0x5affa0], doors = [];
-  function neon(b, sides, n) {
-    const s = sides[0]; if (s == null) return; const wide = s % 2 ? b.r[3] - b.r[1] : b.r[2] - b.r[0], w = Math.min(13, wide * .86);
-    vboxOn(b.r, s, w + .5, b.base + 4.1, w / 4 + .3, .12); panel('neon', s, ...b.r, b.base + 4.25, w, w / 4, signUV(n), .3);
-    strip(b.r, b.y1 + .3, TUBE[n % 6]);
-    if (sides[1] != null) { const q = sides[1], v = Math.min(9, (q % 2 ? b.r[3] - b.r[1] : b.r[2] - b.r[0]) * .8); panel('neon', q, ...b.r, b.base + 4.2, v, v / 4, signUV((n + 5) % 16), .3); }
+  const neonUV = i => { const u = i % 4 / 4, v = 1 - ((i >> 2) + 1) / 8; return [u, v, u + .25, v + .125]; }, racyUV = i => [0, 1 - (i + 1) / 8, 1, 1 - i / 8];
+  const spanOf = (r, s) => s % 2 ? r[3] - r[1] : r[2] - r[0];
+  let tallN = 0, racyN = 0, saucyN = 0;
+  function neon(b, sides, n, k) {
+    const s = sides[0]; if (s == null) return; const w = Math.min(13, spanOf(b.r, s) * .86), shop = k % 4 === 1;
+    if (shop) { const v = Math.min(11, w); vboxOn(b.r, s, v + .3, b.base + 3.8, v / 4 + .2, .12); panel('saucy', s, ...b.r, b.base + 3.9, v, v / 4, signUV(saucyN++ % 16), .3); }
+    else { vboxOn(b.r, s, w + .5, b.base + 4.1, w / 4 + .3, .12); panel('neon', s, ...b.r, b.base + 4.25, w, w / 4, neonUV(n), .3); }
+    strip(b.r, b.y1 + .3, TUBE[k % 6]);
+    if (sides[1] != null) { const q = sides[1], v = Math.min(9, spanOf(b.r, q) * .8); vboxOn(b.r, q, v + .3, b.base + (k % 3 === 2 ? 3.8 : 4.1), v / 4 + .2, .12); k % 3 === 2 ? panel('saucy', q, ...b.r, b.base + 3.9, v, v / 4, signUV(saucyN++ % 16), .3) : panel('neon', q, ...b.r, b.base + 4.2, v, v / 4, neonUV(shop ? n : (n + 11) % 32 === 14 || (n + 11) % 32 === 15 ? 28 : (n + 11) % 32), .3); }
+    if (b.y1 - b.base > 7.5 && k % 2 === 0) blade(b, s, k);
+    if (k % 5 === 3 && spanOf(b.r, s) > 11) hoarding(b, s);
+  }
+  // A tall sign sticking out over the pavement, readable from both directions.
+  function blade(b, s, k) {
+    const h = Math.min(8, b.y1 - b.base - 1), w = h / 4, y = Math.max(b.base + 4.6, b.y1 - h + .8), o = spanOf(b.r, s) / 2 - .8, [cx, cz] = mids(b.r), e = k % 4 ? 1 : -1, i = tallN++ % 8, uv = [i / 8, 0, (i + 1) / 8, 1];
+    const a = s === 0 ? b.r[3] + .15 : s === 2 ? b.r[1] - .15 - w : s === 1 ? b.r[2] + .15 : b.r[0] - .15 - w, q = s % 2 ? [a, cz + e * o - .15, a + w, cz + e * o + .15] : [cx + e * o - .15, a, cx + e * o + .15, a + w];
+    vbox(q[0], y, q[1], q[2], y + h, q[3], 0x17131c, { bottom: true }); for (const f of s % 2 ? [0, 2] : [1, 3]) panel('tall', f, ...q, y + .05, w - .1, h - .1, uv, .03);
+  }
+  // A lit billboard on the roof
+  function hoarding(b, s) {
+    const w = Math.min(15, spanOf(b.r, s) * .9), h = w / 4, y = Math.max(b.y1 + 1.5, b.base + 8.4), [cx, cz] = mids(b.r), a = s === 0 ? b.r[3] - 1 : s === 2 ? b.r[1] + .6 : s === 1 ? b.r[2] - 1 : b.r[0] + .6, q = s % 2 ? [a, cz - w / 2, a + .4, cz + w / 2] : [cx - w / 2, a, cx + w / 2, a + .4], i = racyN++ % 8;
+    vbox(q[0], y, q[1], q[2], y + h, q[3], 0x17131c, { bottom: true }); for (const t of [.15, .85]) { const px = s % 2 ? a + .2 : lerp(q[0], q[2], t), pz = s % 2 ? lerp(q[1], q[3], t) : a + .2; vbox(px - .12, b.y1, pz - .12, px + .12, y, pz + .12, 0x3a3540); }
+    for (const f of [s, (s + 2) % 4]) panel('racy', f, ...q, y + .1, w - .3, h - .2, racyUV(i), .04);
   }
   function vboxOn(r, s, w, y, h, d) { const [cx, cz] = mids(r), a = w / 2; if (s === 0) vbox(cx - a, y, r[3], cx + a, y + h, r[3] + d, 0x17131c); if (s === 2) vbox(cx - a, y, r[1] - d, cx + a, y + h, r[1], 0x17131c); if (s === 1) vbox(r[2], y, cz - a, r[2] + d, y + h, cz + a, 0x17131c); if (s === 3) vbox(r[0] - d, y, cz - a, r[0], y + h, cz + a, 0x17131c); }
   // The door a customer walks up to: a spot on the pavement and the way to face.
@@ -598,20 +616,20 @@ const W = (() => {
   function fillNeon(r) {
     for (const l of split(r, 28)) {
       const f = facing(l, r); if (R.chance(.14)) { lot(l); continue; }
-      const b = raise(l, .8, R.int(1, 4), R.pick(['brick', 'stucco', 'office']), R.pick(DUSK), { shop: R.chance(.6) }), n = neonN++ % 14; if (!f.length) continue;
-      neon(b, f, n); if (n % 3 === 0 && f[0] != null) doorOf(b, f[0], 'club');
+      const b = raise(l, .8, R.int(1, 4), R.pick(['brick', 'stucco', 'office']), R.pick(DUSK), { shop: R.chance(.6) }), k = neonN++, n = [0, 13, 18, 1, 22, 24, 16, 27, 25, 2, 19, 11, 28, 5, 29, 17, 21, 26, 8, 31, 4, 23, 30, 10, 20, 7, 6, 3, 9, 12][k % 30]; if (!f.length) continue;
+      neon(b, f, n, k); if (k % 14 % 3 === 0) doorOf(b, f[0], 'club');
     }
   }
   function motel(r) {
     const [x0, z0, x1, z1] = r, a = { r: [x0 + 2, z0 + 2, x1 - 2, z0 + 11] }, b = { r: [x0 + 2, z0 + 11, x0 + 11, z1 - 6] };
     for (const m of [a, b]) Object.assign(m, building(...m.r, 2, 'stucco', 0xd98a9a, { plain: true })); strip(a.r, a.y1, 0x35d6e8); strip(b.r, b.y1, 0x35d6e8);
     const y = a.base; vbox(x0 + 11, y + 3.4, z0 + 11, x1 - 2, y + 3.6, z0 + 13, 0xe8dcc8, { bottom: true }); vbox(x0 + 11, y + 3.4, z0 + 13, x0 + 13, y + 3.6, z1 - 6, 0xe8dcc8, { bottom: true }); box(x0 + 11, z0 + 11, x1 - 2, z0 + 13, y + 3.6, y + 3.4); box(x0 + 11, z0 + 13, x0 + 13, z1 - 6, y + 3.6, y + 3.4);
-    lot([x0 + 14, z0 + 15, x1 - 1, z1 - 1]); const px = x1 - 5, pz = z1 - 3; vbox(px - .25, y, pz - .25, px + .25, y + 9, pz + .25, 0x3a3540); box(px - .25, pz - .25, px + .25, pz + .25, y + 9); for (const s of [0, 2]) panel('neon', s, px - 4, pz - .2, px + 4, pz + .2, y + 6.5, 9, 2.3, signUV(14)); vbox(px - 4.6, y + 6.4, pz - .15, px + 4.6, y + 8.9, pz + .15, 0x17131c, { bottom: true });
+    lot([x0 + 14, z0 + 15, x1 - 1, z1 - 1]); const px = x1 - 5, pz = z1 - 3; vbox(px - .25, y, pz - .25, px + .25, y + 9, pz + .25, 0x3a3540); box(px - .25, pz - .25, px + .25, pz + .25, y + 9); for (const s of [0, 2]) panel('neon', s, px - 4, pz - .2, px + 4, pz + .2, y + 6.5, 9, 2.3, neonUV(14)); vbox(px - 4.6, y + 6.4, pz - .15, px + 4.6, y + 8.9, pz + .15, 0x17131c, { bottom: true });
     spots.push([x0 + 20, z0 + 14]);
   }
   function casino(r) {
     const [cx, cz] = mids(r), b = { r: [r[0] + 5, r[1] + 4, r[2] - 5, r[3] - 13] }; Object.assign(b, building(...b.r, 5, 'glass', 0x9a6ab0, {}));
-    for (let k = 0; k < 6; k++) strip(b.r, b.base + 4 + k * 3.4, k % 2 ? 0xf1b81f : 0xff3f8e, .22); vboxOn(b.r, 0, 25, b.base + 4, 6.6, .3); panel('neon', 0, ...b.r, b.base + 4.3, 24, 6, signUV(15), .5);
+    for (let k = 0; k < 6; k++) strip(b.r, b.base + 4 + k * 3.4, k % 2 ? 0xf1b81f : 0xff3f8e, .22); vboxOn(b.r, 0, 25, b.base + 4, 6.6, .3); panel('neon', 0, ...b.r, b.base + 4.3, 24, 6, neonUV(15), .5); for (const s of [1, 3]) panel('racy', s, ...b.r, b.base + 9, 18, 4.5, racyUV(s === 1 ? 2 : 0), .5);
     vbox(cx - 9, b.base + 3.4, b.r[3], cx + 9, b.base + 3.8, b.r[3] + 6, 0x2a2030, { bottom: true }); box(cx - 9, b.r[3], cx + 9, b.r[3] + 6, b.base + 3.8, b.base + 3.4); for (const a of [-8, 8]) { vbox(cx + a - .3, b.base, b.r[3] + 5.2, cx + a + .3, b.base + 3.4, b.r[3] + 5.8, 0xc9a23f); box(cx + a - .3, b.r[3] + 5.2, cx + a + .3, b.r[3] + 5.8, b.base + 3.4); }
     doorOf(b, 0, 'slots'); for (const a of [-1, 1]) prop('palm', cx + a * 13, r[3] - 5, 0, 1.2); pickupSpots.push(['coffee', cx + 16, r[3] - 3]); parking.push({ x: cx - 6, z: r[3] - 2.4, yaw: Math.PI / 2, type: 'coupe', p: .9 }, { x: cx + 5, z: r[3] - 2.4, yaw: Math.PI / 2, type: 'roadster', p: .9 });
   }
@@ -984,7 +1002,7 @@ const W = (() => {
       if (there) put(near + out * 34, R1(out), (inSide + 2) % 4, rowUV(6 + TOWNS.findIndex(t => t.id === there)), 'boards', 8, 2.6, 3);
     }
     for (let s = p0 + 40, k = 0; s < p1 - 30; s += 24, k++) for (const o of [-9.6, 9.6]) { const x = h.v ? c + o : s, z = h.v ? s : c + o; if (NEARNODE(x, z)) continue; const y = terrain(x, z); vbox(x - .07, y - .4, z - .07, x + .07, y + .9, z + .07, 0xf1ece0); vbox(x - .08, y + .62, z - .08, x + .08, y + .76, z + .08, 0xc8322b); }
-    const mid = (p0 + p1) / 2 + 20, side = h.v ? 2 : 3, q = n % 2 ? 1 : -1; if (p1 - p0 > 200) { const x = h.v ? c + q * 21 : mid, z = h.v ? mid : c + q * 21, y = terrain(x, z), a = side % 2 ? .3 : 7, b = side % 2 ? 7 : .3; for (const s of [side, (side + 2) % 4]) panel('ad', s, x - a, z - b, x + a, z + b, y + 5.4, 13.4, 3.8, adUV((n + s) % 4), .05); vbox(x - a, y + 5, z - b, x + a, y + 9.6, z + b, 0x4a4540, { bottom: true }); vbox(x - .3, y - 1, z - .3, x + .3, y + 5, z + .3, 0x4a4540); box(x - a, z - b, x + a, z + b, y + 9.6, y + 5); box(x - .4, z - .4, x + .4, z + .4, y + 5); }
+    const mid = (p0 + p1) / 2 + 20, side = h.v ? 2 : 3, q = n % 2 ? 1 : -1; if (p1 - p0 > 200) { const x = h.v ? c + q * 21 : mid, z = h.v ? mid : c + q * 21, y = terrain(x, z), a = side % 2 ? .3 : 7, b = side % 2 ? 7 : .3; for (const s of [side, (side + 2) % 4]) h.A === 'harp' || h.B === 'harp' || h.fromB === 'harp' ? panel('racy', s, x - a, z - b, x + a, z + b, y + 5.4, 13.4, 3.8, racyUV([6, 1, 3, 4][(n + s) % 4]), .05) : panel('ad', s, x - a, z - b, x + a, z + b, y + 5.4, 13.4, 3.8, adUV((n + s) % 4), .05); vbox(x - a, y + 5, z - b, x + a, y + 9.6, z + b, 0x4a4540, { bottom: true }); vbox(x - .3, y - 1, z - .3, x + .3, y + 5, z + .3, 0x4a4540); box(x - a, z - b, x + a, z + b, y + 9.6, y + 5); box(x - .4, z - .4, x + .4, z + .4, y + 5); }
   });
   function NEARNODE(x, z) { return xs.some((v, i) => Math.abs(v - x) < 16 && zs.some((q, j) => Math.abs(q - z) < 16 && nodeDegree(i, j) > 2)); }
 

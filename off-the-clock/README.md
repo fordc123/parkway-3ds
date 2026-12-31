@@ -5,7 +5,7 @@ controls. Ben Raque has the day off and a whole state to spend it in. There are
 no missions and no story.
 
 - **Lanter**: the biggest city, with towers, a park and a huge airport
-- **Harp City**: neon, clubs, motels and a casino
+- **Harp City**: neon, innuendo, clubs, motels, a casino and hustlers with a line for everyone
 - **Stepplerton**: the most average city there is
 - **Middel Town**: the tourist trap in the middle, on a lake with a pier
 - **Old York**: run-down suburbs

@@ -8,7 +8,7 @@ const LOOKS = {
   // Out for the night
   harp: [...crew(9, () => ({ jacket: pick([0x1f1a26, 0x5b2a5e, 0x8c2f55, 0x23365e, 0x2a2c30, 0xe9e4da]), short: false, hat: null, legs: pick([0x17171c, 0x2a2430, 0x3a2a3a]), boots: 0x121216 })),
     // Hustlers: a hat, a suit you can hear, and somewhere they would like you to go
-    ...[[0x6a2a8a, 0x5a2278], [0xc8322b, 0xa8281f], [0xe0a526, 0xc08a1a], [0x1f8f7a, 0x187564]].map(([jacket, legs]) => ({ ...randomPerson(), skirt: null, open: 0x17131c, short: false, hat: jacket, jacket, legs, boots: 0xf1ece0 }))],
+    ...[[0x6a2a8a, 0x5a2278], [0xc8322b, 0xa8281f], [0xe0a526, 0xc08a1a], [0x1f8f7a, 0x187564]].map(([jacket, legs]) => ({ ...randomPerson(), skirt: null, open: 0x17131c, short: false, hustler: true, hat: jacket, jacket, legs, boots: 0xf1ece0 }))],
   york: crew(8, () => ({ jacket: pick([0x6a6256, 0x5a5f66, 0x7a5a4a, 0x4f5a4a, 0x8a7f70]), legs: pick([0x3a3a3e, 0x54483c, 0x46505c]) })),
   black: crew(8, () => ({ jacket: pick([0x2a2f38, 0x4a3a30, 0x35443c, 0x5a3230]), hat: Math.random() < .5 ? pick([0x22262c, 0x3a4a3c, 0x6a2a24]) : null, short: Math.random() < .3, legs: pick([0x23262c, 0x3a342c]), boots: 0x1a1512 })),
   step: crew(8, () => ({ jacket: pick([0xb8ab94, 0x8f9aa3, 0xc9bfae, 0x9a917f]), short: false, hat: null, legs: pick([0x6a6458, 0x7f7a70]), boots: 0x3a2a20 })),
@@ -33,7 +33,7 @@ function thugShoot(p, d, dt, a) {
 }
 
 // ---------- Harp City ----------
-const NIGHTS = ['Ben remembers a harp solo and very little else.', 'Three hours gone. Good band, sticky floor.', 'They played his song. Twice.', 'Somebody taught Ben to dance. It did not take.', 'Ben lost a shoe, then found a different one.'];
+const NIGHTS = ['Lipstick on the turtleneck. No further questions.', 'Ben woke up with one sock and a phone number.', 'What happens in Harp City is on the receipt.', 'Ben remembers a harp solo and very little else.', 'Three hours gone. Good band, sticky floor.', 'They played his song. Twice.', 'Somebody taught Ben to dance. It did not take.', 'Ben lost a shoe, then found a different one.'];
 for (const d of W.doors) DEALS.push({ x: d.x, z: d.z, y: d.y, r: 1.7, deal: true, ...(d.kind === 'club' ? { label: 'Cover charge', cost: 20, verb: 'ENTER', act: night } : { label: 'One pull', cost: 10, verb: 'PLAY', act: slots }) });
 function night() {
   if (heatLevel()) return toast('Not with sirens behind you, friend.'); if (G.cash < 20) return toast(`You're $${20 - G.cash} short.`);
@@ -59,7 +59,15 @@ function flyJet(t) {   // where it is at a moment in its lap
   else return null;
   return { x, y, yaw, pitch, v, thrust };
 }
+const PATTER = ['Psst. Want to see my G string? Came off a harp.', 'Lonely, handsome? So is the bar.', 'Best pluckers in the state, friend.', 'Come in. Take your jacket off. Only the jacket.', 'First one is free. Nobody stops at one.', 'You look like a man with a loose string.', 'Go on. Your mother will never know.'];
+let patterT = 0;
+// Hustlers have a word with anybody walking past.
+function hustle() {
+  if (G.t < patterT || P.car || G.over || G.mode !== 'play' || heatLevel()) return; patterT = G.t + .5; const t = W.townAt(P.x, P.z); if (!t || t.id !== 'harp') return;
+  const h = peds.find(p => p.h.look.hustler && !p.dead && (p.state === 'walk' || p.state === 'hang') && dist2(p.x, p.z, P.x, P.z) < 20); if (!h) return; patterT = G.t + 22; if (h.state === 'walk') h.pause = 2.5; toast(`"${pick(PATTER)}"`);
+}
 function updateLocals(dt) {
+  hustle();
   JET.t = (JET.t + dt) % JET_LAP; const s = flyJet(JET.t), d = s ? dist2(s.x, JET.z, P.x, P.z) : 1e9; JET.on = !!s && d < 900 * 900; JET.m.visible = JET.on; if (!JET.on) return;
   Object.assign(JET, s); JET.y += .04; JET.m.position.set(JET.x, JET.y, JET.z); JET.m.rotation.set(-JET.pitch, JET.yaw, 0);
   if (JET.y > 9 || d > 170 * 170) return; const fx = Math.sin(JET.yaw), fz = Math.cos(JET.yaw), dir = Math.sin(JET.yaw) * JET.v;

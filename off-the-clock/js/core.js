@@ -303,13 +303,40 @@ const sign2Tex = canvasTex(256, 256, g => {
   signs2.forEach((s, i) => { const x = i % 2 * 128, y = (i >> 1) * 32, dark = i === 1 || i === 3 || i === 4; g.fillStyle = bg[i]; g.fillRect(x, y, 128, 32); g.strokeStyle = g.fillStyle = dark ? '#2a221c' : '#fff4d8'; g.strokeRect(x + 2.5, y + 2.5, 123, 27); g.font = '900 16px "Arial Narrow",Arial,sans-serif'; g.fillText(s, x + 64, y + 17, 116); });
 });
 // Harp City. All suggestion, no detail.
-const NEON = ['THE VELVET HARP', 'CLUB PLUCK', 'STRINGS ATTACHED', 'CLOUD NINE', 'SIN & TONIC', 'HEARTBREAKERS', 'LUCKY STRUM', 'AFTER DARK', 'THE BACK ROOM', 'OPEN TILL LATE', '18 AND OVER', 'ROOMS BY THE HOUR', 'LAST CALL', 'THE G STRING', 'NO TELL MOTEL', 'GOLDEN PICK CASINO'];
-const neonTex = canvasTex(512, 512, g => {
-  g.fillStyle = '#150f1a'; g.fillRect(0, 0, 512, 512); g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; const C = ['#ff3f8e', '#35d6e8', '#ffb13a', '#b35cff', '#ff5a4a', '#5affa0'];
-  const icon = (k, x, y) => { g.beginPath(); if (k === 0) { g.moveTo(x, y + 12); g.bezierCurveTo(x - 20, y - 2, x - 10, y - 16, x, y - 5); g.bezierCurveTo(x + 10, y - 16, x + 20, y - 2, x, y + 12); } else if (k === 1) { g.moveTo(x - 12, y - 12); g.lineTo(x + 12, y - 12); g.lineTo(x, y + 2); g.closePath(); g.moveTo(x, y + 2); g.lineTo(x, y + 13); g.moveTo(x - 7, y + 13); g.lineTo(x + 7, y + 13); } else { for (let i = 0; i < 11; i++) { const a = i / 10 * Math.PI * 2 - Math.PI / 2, r = i % 2 ? 5 : 13; g[i ? 'lineTo' : 'moveTo'](x + Math.cos(a) * r, y + Math.sin(a) * r); } } g.stroke(); };
-  NEON.forEach((s, i) => { const x = i % 2 * 256, y = (i >> 1) * 64, a = C[i % 6], b = C[(i + 2) % 6]; g.strokeStyle = b; g.lineWidth = 3; g.strokeRect(x + 6, y + 6, 244, 52); icon(i % 3, x + 32, y + 32); icon(i % 3, x + 224, y + 32); g.font = '900 30px "Arial Narrow",Arial,sans-serif'; g.lineWidth = 6; g.strokeStyle = a; g.globalAlpha = .45; g.strokeText(s, x + 128, y + 34, 150); g.globalAlpha = 1; g.fillStyle = '#fff2fa'; g.fillText(s, x + 128, y + 34, 150); });
+const NEON = ['THE VELVET HARP', 'CLUB PLUCK', 'STRINGS ATTACHED', 'CLOUD NINE', 'SIN & TONIC', 'HEARTBREAKERS', 'LUCKY STRUM', 'AFTER DARK', 'THE BACK ROOM', 'OPEN TILL LATE', '18 AND OVER', 'ROOMS BY THE HOUR', 'LAST CALL', 'THE G STRING', 'NO TELL MOTEL', 'GOLDEN PICK CASINO',
+  'PLUCK ME TENDER', 'THE WET WHISTLE', 'HOT LIPS LOUNGE', 'TEASE ME', 'BUMP & GRIND', 'NAUGHTY NOTES', 'STROKE OF MIDNIGHT', 'BOTTOMS UP', 'PILLOW TALK', 'LEATHER & LACE', 'ONE NIGHT STAND', 'TIGHT SQUEEZE', 'COME UP & SEE ME', 'FRENCH KISS', 'LOOSE STRINGS', 'HANDS ON BAR'];
+const TUBES = ['#ff3f8e', '#35d6e8', '#ffb13a', '#b35cff', '#ff5a4a', '#5affa0'];
+// Little line drawings in tube: heart, cocktail, star, lips, cherries, stiletto.
+function neonIcon(g, k, x, y) {
+  g.beginPath();
+  if (k === 0) { g.moveTo(x, y + 12); g.bezierCurveTo(x - 20, y - 2, x - 10, y - 16, x, y - 5); g.bezierCurveTo(x + 10, y - 16, x + 20, y - 2, x, y + 12); }
+  else if (k === 1) { g.moveTo(x - 12, y - 12); g.lineTo(x + 12, y - 12); g.lineTo(x, y + 2); g.closePath(); g.moveTo(x, y + 2); g.lineTo(x, y + 13); g.moveTo(x - 7, y + 13); g.lineTo(x + 7, y + 13); }
+  else if (k === 2) for (let i = 0; i < 11; i++) { const a = i / 10 * Math.PI * 2 - Math.PI / 2, r = i % 2 ? 5 : 13; g[i ? 'lineTo' : 'moveTo'](x + Math.cos(a) * r, y + Math.sin(a) * r); }
+  else if (k === 3) { g.moveTo(x - 15, y); g.quadraticCurveTo(x - 6, y - 13, x, y - 6); g.quadraticCurveTo(x + 6, y - 13, x + 15, y); g.quadraticCurveTo(x, y + 19, x - 15, y); g.quadraticCurveTo(x, y + 6, x + 15, y); }
+  else if (k === 4) { g.moveTo(x + 1, y + 7); g.arc(x - 6, y + 7, 6, 0, 7); g.moveTo(x + 14, y + 5); g.arc(x + 8, y + 5, 6, 0, 7); g.moveTo(x - 6, y + 1); g.lineTo(x + 3, y - 13); g.lineTo(x + 8, y - 1); }
+  else { g.moveTo(x - 14, y - 10); g.lineTo(x - 13, y + 12); g.lineTo(x - 10, y + 12); g.lineTo(x - 9, y); g.quadraticCurveTo(x - 1, y + 2, x + 3, y + 11); g.lineTo(x + 16, y + 11); g.quadraticCurveTo(x + 15, y + 5, x + 7, y + 3); g.quadraticCurveTo(x - 2, y, x - 5, y - 9); g.quadraticCurveTo(x - 9, y - 5, x - 14, y - 10); }
+  g.stroke();
+}
+const neonTex = canvasTex(1024, 512, g => {
+  g.fillStyle = '#150f1a'; g.fillRect(0, 0, 1024, 512); g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+  NEON.forEach((s, i) => { const x = i % 4 * 256, y = (i >> 2) * 64, a = TUBES[i % 6], b = TUBES[(i + 2) % 6], k = i % 6; g.strokeStyle = b; g.lineWidth = 3; g.strokeRect(x + 6, y + 6, 244, 52); neonIcon(g, k, x + 28, y + 32); neonIcon(g, k, x + 228, y + 32); g.font = '900 32px "Arial Narrow",Arial,sans-serif'; g.lineWidth = 6; g.strokeStyle = a; g.globalAlpha = .45; g.strokeText(s, x + 128, y + 34, 160); g.globalAlpha = 1; g.fillStyle = '#fff2fa'; g.fillText(s, x + 128, y + 34, 160); });
 });
-const ROAD_SIGNS = [['STEPPLERTON', "It's fine"], ['HARP CITY', 'Keep it plucky'], ['OLD YORK', 'Mind the porch'], ['MIDDEL TOWN', 'You are here. So is everyone'], ['LANTER', 'Busiest airport in the state'], ['BLACKWASH', 'No lifeguard. No law']];
+// Signs that hang off the wall, one letter above the next
+const tallTex = canvasTex(512, 256, g => {
+  g.fillStyle = '#150f1a'; g.fillRect(0, 0, 512, 256); g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+  ['XXX', 'TEASE', 'HOT', 'KISS', 'NAUGHTY', 'PLUCK', 'ADULTS', 'LUSH'].forEach((s, i) => { const x = i * 64, a = TUBES[i % 6], b = TUBES[(i + 1) % 6], h = Math.min(58, 180 / s.length); g.strokeStyle = b; g.lineWidth = 3; g.strokeRect(x + 5, 5, 54, 246); neonIcon(g, [3, 5, 0, 3, 4, 2, 1, 4][i], x + 32, 28); g.font = `900 ${Math.min(46, h * 1.15)}px Arial,sans-serif`; [...s].forEach((l, k) => { const y = 148 + (k - (s.length - 1) / 2) * h; g.lineWidth = 6; g.strokeStyle = a; g.globalAlpha = .45; g.strokeText(l, x + 32, y); g.globalAlpha = 1; g.fillStyle = '#fff2fa'; g.fillText(l, x + 32, y); }); });
+});
+// Perfectly respectable businesses
+const saucyTex = canvasTex(256, 256, g => {
+  g.textAlign = 'center'; g.textBaseline = 'middle'; const bg = ['#8c2f55', '#1f7f86', '#c8322b', '#e59ab0', '#5b2a5e', '#2f8f5b', '#23365e', '#f1b81f'];
+  ['BIG MELONS GROCER', 'HOT BUNS BAKERY', 'NAUGHTY BUOYS BAIT', 'THE LUBE SHOP', 'STIFF DRINKS', 'CHEEKY JEANS', 'NIGHTIES & NIGHTCAPS', 'SAUCY PIZZA', 'QUICKIE CHAPEL', 'ADULT BOOKS', 'THRUST GYM', 'THE MORNING AFTER CAFE', 'SCREW IT HARDWARE', 'WET & WILD CAR WASH', 'HAPPY ENDINGS BOOKS', 'NICE PEAR FRUIT BAR'].forEach((s, i) => { const x = i % 2 * 128, y = (i >> 1) * 32, c = (i * 3 + (i >> 3)) % 8, dark = c === 3 || c === 7; g.fillStyle = bg[c]; g.fillRect(x, y, 128, 32); g.strokeStyle = g.fillStyle = dark ? '#2a221c' : '#fff4d8'; g.strokeRect(x + 2.5, y + 2.5, 123, 27); g.font = '900 16px "Arial Narrow",Arial,sans-serif'; g.fillText(s, x + 64, y + 17, 116); });
+});
+const racyTex = canvasTex(256, 512, g => {
+  g.textAlign = 'center';
+  [['#c2185b', '#fff1cf', 'SIZE MATTERS', "BIG DAVE'S VERY BIG BEDS"], ['#17131c', '#ff6fae', 'WE GO ALL NIGHT', '24 HOUR LAUNDRY'], ['#f1b81f', '#3a1030', 'GET LUCKY', 'THE GOLDEN PICK CASINO'], ['#5b2a5e', '#ffd0e4', 'NICE PAIR', 'HARP CITY OPTICIANS'], ['#c8322b', '#fff1cf', 'BANG FOR YOUR BUCK', 'DISCOUNT FIREWORKS'], ['#1d6a72', '#fff1cf', 'GOOD WITH HIS HANDS', 'PLUMBING BY RAOUL'], ['#e59ab0', '#4a1030', 'LONELY TONIGHT?', 'SO IS OUR CAR PARK. PULL IN'], ['#23365e', '#ffd98a', 'STRIP HERE', 'WALLPAPER AND PAINT, 2ND FLOOR']]
+    .forEach(([bg, fg, a, b], i) => { const y = i * 64; g.fillStyle = bg; g.fillRect(0, y, 256, 64); g.fillStyle = g.strokeStyle = fg; g.font = '900 34px "Arial Narrow",Arial,sans-serif'; g.fillText(a, 128, y + 36, 170); g.font = '700 14px Arial,sans-serif'; g.fillText(b, 128, y + 55, 236); g.lineWidth = 3; for (const x of [18, 238]) neonIcon(g, i % 6, x, y + 24); });
+});
+const ROAD_SIGNS = [['STEPPLERTON', "It's fine"], ['HARP CITY', 'Come for the harps. Stay the night'], ['OLD YORK', 'Mind the porch'], ['MIDDEL TOWN', 'You are here. So is everyone'], ['LANTER', 'Busiest airport in the state'], ['BLACKWASH', 'No lifeguard. No law']];
 const boardTex = canvasTex(256, 768, g => {
   g.textAlign = 'center'; g.textBaseline = 'middle';
   ROAD_SIGNS.forEach(([n, t], i) => {
@@ -341,7 +368,8 @@ const MAT = {
 };
 for (const k of ['road', 'cross', 'asphalt', 'walk', 'grass', 'sand', 'concrete', 'plaza', 'dirt', 'rock']) MAT[k] = lam({ map: TEX[k] });
 for (const [k, t] of [['lane', 'road'], ['track', 'dirt']]) MAT[k] = lam({ map: TEX[t], polygonOffset: true, polygonOffsetFactor: k === 'lane' ? -5 : -3, polygonOffsetUnits: k === 'lane' ? -5 : -3 });
-MAT.indoor = retro(new THREE.MeshBasicMaterial({ vertexColors: true })); MAT.neon = retro(new THREE.MeshBasicMaterial({ map: neonTex }));
+MAT.indoor = retro(new THREE.MeshBasicMaterial({ vertexColors: true })); MAT.neon = retro(new THREE.MeshBasicMaterial({ map: neonTex })); MAT.tall = retro(new THREE.MeshBasicMaterial({ map: tallTex })); MAT.racy = retro(new THREE.MeshBasicMaterial({ map: racyTex }));
+MAT.saucy = lam({ map: saucyTex, emissiveMap: saucyTex, emissive: 0xffffff, emissiveIntensity: 0 });
 for (const k in FACADES) MAT[k] = lam({ map: FACADES[k].map, emissiveMap: FACADES[k].glow, emissive: 0xffffff, emissiveIntensity: 0 });
 // Trees lean about in the breeze, each on its own beat.
 const BREEZE = { value: 0 };
@@ -355,4 +383,4 @@ const BREEZE = { value: 0 };
   MAT.sway.customProgramCacheKey = () => 'sway';
 }
 MAT.boards = lam({ map: boardTex, emissiveMap: boardTex, emissive: 0xffffff, emissiveIntensity: 0 }); delete MAT.board2;
-const GLOW_MATS = ['sign2', 'boards', 'sign', 'ad', 'shop', ...Object.keys(FACADES)];
+const GLOW_MATS = ['saucy', 'sign2', 'boards', 'sign', 'ad', 'shop', ...Object.keys(FACADES)];
