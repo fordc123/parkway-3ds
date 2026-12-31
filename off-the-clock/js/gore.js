@@ -50,12 +50,12 @@ function fling(m, vx, vy, vz, t) {
 }
 function chunks(x, y, z, vx, vz, n, v) { for (let i = 0; i < n; i++) { const m = new THREE.Mesh(pick(CHUNKS), MAT.vc); m.position.set(x, y, z); fling(m, vx + rand(-v, v), rand(1, v * 1.2), vz + rand(-v, v), rand(8, 13)); } }
 function sever(p, j, vx, vz) {
-  const h = p.h, part = h[j], par = part.parent; h.lost = h.lost || new Set(); if (h.lost.has(j) || (j[0] === 'f' && j !== 'ftL' && j !== 'ftR' && h.lost.has('a' + j[1])) || (j[0] === 's' && h.lost.has('t' + j[1]))) return; h.lost.add(j);
+  unskin(p.h); const h = p.h, part = h[j], par = part.parent; h.lost = h.lost || new Set(); if (h.lost.has(j) || (j[0] === 'f' && j !== 'ftL' && j !== 'ftR' && h.lost.has('a' + j[1])) || (j[0] === 's' && h.lost.has('t' + j[1]))) return; h.lost.add(j);
   h.root.updateMatrixWorld(true); const s = new THREE.Mesh(STUMP, MAT.vc), box = new THREE.Object3D(); s.position.copy(part.position); part.getWorldPosition(box.position); par.getWorldQuaternion(box.quaternion); par.add(s);
   par.remove(part); part.position.set(0, 0, 0); box.add(part); const q = box.position; spray(q.x, q.y, q.z, vx * .2, vz * .2, 10, 3, 3); fling(box, vx * .7 + rand(-2, 2), rand(3, 6), vz * .7 + rand(-2, 2), 22);
 }
 function popHead(p, vx, vz) {
-  const h = p.h; h.lost = h.lost || new Set(); if (h.lost.has('head')) return; h.lost.add('head'); h.root.updateMatrixWorld(true); h.head.getWorldPosition(V3); const { x, y, z } = V3;
+  unskin(p.h); const h = p.h; h.lost = h.lost || new Set(); if (h.lost.has('head')) return; h.lost.add('head'); h.root.updateMatrixWorld(true); h.head.getWorldPosition(V3); const { x, y, z } = V3;
   h.head.visible = false; const s = new THREE.Mesh(STUMP, MAT.vc); s.position.copy(h.head.position); h.torso.add(s); spray(x, y + .15, z, vx * .5, vz * .5, 26, 4, 4); chunks(x, y + .15, z, vx * .5, vz * .5, 6, 2.6); p.spurt = 1.6;
 }
 // i says what did it: {gun, head, d} for a bullet, {car: speed}, {boom: 0..1} or {fist: true}.

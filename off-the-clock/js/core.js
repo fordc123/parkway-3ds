@@ -298,13 +298,14 @@ const adTex = canvasTex(256, 256, g => {
 
 const lam = o => retro(new THREE.MeshLambertMaterial({ vertexColors: true, ...o }));
 const MAT = {
-  vc: lam({}), sway: lam({}),
+  vc: lam({}), sway: lam({}), skin: lam({ skinning: true }), window: lam({ transparent: true, opacity: .34, depthWrite: false, vertexColors: false, color: 0x7fa3ae }),
   corr: lam({ map: TEX.corr }), roof: lam({ map: TEX.roof }), wood: lam({ map: TEX.wood }),
   sign: lam({ map: signTex, emissiveMap: signTex, emissive: 0xffffff, emissiveIntensity: 0 }),
   ad: lam({ map: adTex, emissiveMap: adTex, emissive: 0xffffff, emissiveIntensity: 0 }),
   shop: lam({ map: SHOP.map, emissiveMap: SHOP.glow, emissive: 0xffffff, emissiveIntensity: 0 }),
 };
 for (const k of ['road', 'cross', 'asphalt', 'walk', 'grass', 'sand', 'concrete', 'plaza', 'dirt', 'rock']) MAT[k] = lam({ map: TEX[k] });
+for (const [k, t] of [['lane', 'road'], ['track', 'dirt']]) MAT[k] = lam({ map: TEX[t], polygonOffset: true, polygonOffsetFactor: k === 'lane' ? -5 : -3, polygonOffsetUnits: k === 'lane' ? -5 : -3 });
 for (const k in FACADES) MAT[k] = lam({ map: FACADES[k].map, emissiveMap: FACADES[k].glow, emissive: 0xffffff, emissiveIntensity: 0 });
 // Trees lean about in the breeze, each on its own beat.
 const BREEZE = { value: 0 };

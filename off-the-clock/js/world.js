@@ -17,12 +17,14 @@ const W = (() => {
   const H = xs.slice(1).map(() => zs.map(() => true));      // H[i][j]: street j from i to i+1
   V[2][3] = V[2][4] = H[1][4] = H[2][4] = false;            // Fennel Park
   H[7][2] = false;                                          // container yard
+  // The corners of the grid give way to open country.
+  const wildBlock = (i, j) => (i === 0 && j === 0) || (i >= 6 && j === 0) || (i === 0 && j === 6) || (i === 7 && j >= 5);
+  V[0][0] = H[0][0] = V[0][6] = H[0][7] = V[8][0] = V[7][0] = H[6][0] = H[7][0] = V[8][5] = V[8][6] = H[7][6] = H[7][7] = false;
   const edgeV = (i, j) => j >= 0 && j < NZ - 1 && V[i][j];
   const edgeH = (i, j) => i >= 0 && i < NX - 1 && H[i][j];
   const nodeDegree = (i, j) => +edgeV(i, j) + +edgeV(i, j - 1) + +edgeH(i, j) + +edgeH(i - 1, j);
 
-  const X0 = xs[0] - 74, X1 = xs[NX - 1] + 46, Z0 = zs[0] - 64, Z1 = zs[NZ - 1] + 104;
-  const QUAY = X1 - .6;
+  const X0 = -705, X1 = 705, Z0 = -610, Z1 = 600, QUAY = xs[NX - 1] + 45.4, QZ0 = -213, QZ1 = 125;
 
   function zoneOf(i, j) {
     if (i <= 2 && j <= 2) return 'rise';
@@ -36,20 +38,77 @@ const W = (() => {
   const ZONE_NAMES = { rise: 'The Rise', park: 'Fennel Park', dock: 'Cannery Docks', down: 'Lantern Row', beach: 'Sandbar', works: 'The Works', old: 'Old Quarter' };
   const cellIdx = (arr, v) => { let i = 0; while (i < arr.length - 2 && v > arr[i + 1]) i++; return i; };
   function zoneName(x, z) {
-    if (x < X0 || x > X1 || z < Z0 || z > Z1) return 'Vesper Sound';
+    if (terrain(x, z) < SEA - 1) return 'Vesper Sound';
+    if (townDist(x, z) > 12) {
+      if (x > xs[NX - 1] && x < QUAY + 26 && z > QZ0 && z < QZ1) return 'Port Vesper Harbour';
+      if (x < -250 && z < -230) return 'Mount Vesper';
+      if (x > 260 && z < -210) return 'Gull Cape';
+      if (z < -300) return 'North Shore';
+      if (x < -330 && z > 280) return 'Lighthouse Point';
+      if (x < -340) return 'Westbay';
+      if (x > 260) return 'The Dunes';
+    }
     return ZONE_NAMES[zoneOf(cellIdx(xs, x), cellIdx(zs, z))];
   }
 
-  // ---------- ground shape ----------
-  const hillX = xs[1] + 40, hillZ = zs[1] + 46, pondX = xs[2], pondZ = zs[4];
+  // ---------- the island ----------
+  // Distance outside the built-up blocks, 0 inside them.
+  function townDist(x, z) {
+    let b = 1e9;
+    for (let i = 0; i < NX - 1; i++) for (let j = 0; j < NZ - 1; j++) if (!wildBlock(i, j)) b = Math.min(b, Math.max(0, xs[i] - x, x - xs[i + 1]) ** 2 + Math.max(0, zs[j] - z, z - zs[j + 1]) ** 2);
+    return Math.sqrt(b);
+  }
+  // Capes and bays, clockwise by eye. Turned into a radius for every bearing from the middle of town.
+  const COAST = [[430, 90], [440, 0], [440, -150], [462, -205], [545, -250], [590, -320], [560, -400], [460, -450], [340, -430], [230, -400], [120, -425], [10, -385], [-90, -365], [-180, -400], [-230, -450], [-330, -510], [-440, -545], [-545, -515], [-610, -445], [-625, -355], [-575, -262], [-490, -190], [-455, -110], [-470, -20], [-455, 80], [-440, 170], [-450, 250], [-495, 330], [-505, 420], [-430, 470], [-350, 430], [-270, 400], [-180, 388], [-90, 380], [11, 379], [110, 385], [220, 385], [310, 370], [390, 310], [455, 235], [465, 170]]
+    .map(([x, z]) => [Math.atan2(z, x), Math.hypot(x, z)]).sort((a, b) => a[0] - b[0]);
+  const cat = (a, b, c, d, t) => .5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t);
+  function coastR(x, z) {
+    const a = Math.atan2(z, x), n = COAST.length; let i = 0; while (i < n && COAST[i][0] <= a) i++;
+    const at = k => { const c = COAST[((k % n) + n) % n]; return [c[0] + Math.floor(k / n) * TAU, c[1]]; }, p = at(i - 1), q = at(i), t = (a - p[0]) / (q[0] - p[0]);
+    return cat(at(i - 2)[1], p[1], q[1], at(i + 1)[1], t) + Math.sin(a * 23 + 1) * 5 + Math.sin(a * 41 + 4) * 3.5 + Math.sin(a * 67) * 2.2;
+  }
+  const inland = (x, z) => coastR(x, z) - Math.hypot(x, z);
+  const rocky = (x, z) => Math.max(smooth((-150 - z) / 70), smooth((105 - Math.hypot(x + 485, z - 405)) / 30));
+  const hillX = xs[1] + 40, hillZ = zs[1] + 46, pondX = xs[2], pondZ = zs[4], MT = { x: -430, z: -370, h: 82 };
+  const ISLETS = [[170, 502, 46, 10], [622, 40, 62, 13], [-120, 545, 34, 8.4]], inHarbour = (x, z) => x > QUAY && z > QZ0 && z < QZ1;
+  const mound = (x, z, cx, cz, h, r) => h * smooth(1 - Math.hypot(x - cx, z - cz) / r);
   function shape(x, z) {
-    if (x > QUAY) return -6;
-    let h = 30 * smooth(1 - Math.hypot(x - hillX, z - hillZ) / 188);
-    const coast = Math.max((xs[0] - 18 - x) / 52, (zs[0] - 16 - z) / 44, (z - zs[NZ - 1] - 42) / 58);
-    if (coast > 0) h = lerp(h, -5, smooth(coast));
+    let isl = -6; for (const [ix, iz, ir, ih] of ISLETS) isl = Math.max(isl, -6 + mound(x, z, ix, iz, ih, ir));
+    if (inHarbour(x, z)) return isl;
+    let h = mound(x, z, hillX, hillZ, 30, 188); const out = townDist(x, z), k = rocky(x, z), n = inland(x, z);
+    if (out > 0) {
+      const f = smooth((out - 12) / 60);
+      h += mound(x, z, MT.x, MT.z, MT.h, 155) + f * (mound(x, z, 475, -335, 25, 105) + mound(x, z, 120, -400, 7, 60) + mound(x, z, -455, 395, 11, 90) + mound(x, z, 330, 275, 5, 70) + k * 4.5 + Math.sin(x / 23 + 2) * Math.sin(z / 27) * .8 + .5);
+    }
+    h = lerp(lerp(h, -6, smooth((34 - n) / 70)), lerp(h, -7, smooth((12 - n) / 21)), k);
     const p = Math.hypot((x - pondX) / 34, (z - pondZ) / 27);
     if (p < 1) h -= 3.6 * smooth((1 - p) * 1.6);
-    return h;
+    return Math.max(h, isl);
+  }
+
+  // Roads that follow the land rather than the grid. Each is a curve with its own smoothed height.
+  function path(ctrl, w, mat, climb) {
+    const pts = [], C = k => ctrl[clamp(k, 0, ctrl.length - 1)];
+    for (let i = 0; i < ctrl.length - 1; i++) { const n = Math.max(2, Math.round(Math.hypot(C(i + 1)[0] - C(i)[0], C(i + 1)[1] - C(i)[1]) / 4)); for (let k = 0; k < n; k++) pts.push([0, 1].map(a => cat(C(i - 1)[a], C(i)[a], C(i + 1)[a], C(i + 2)[a], k / n))); }
+    pts.push([...C(1e9)]); const raw = pts.map(p => Math.max(.4, shape(p[0], p[1]))), N = pts.length; let len = 0;
+    pts.forEach((p, i) => { if (i) len += Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]); p[3] = len; });
+    pts.forEach((p, i) => { if (climb) { p[2] = lerp(raw[0], raw[N - 1], smooth(p[3] / len) * .35 + p[3] / len * .65); return; } let a = 0, b = 0; for (let k = -9; k <= 9; k++) { const q = raw[clamp(i + k, 0, N - 1)], v = 10 - Math.abs(k); a += q * v; b += v; } p[2] = a / b; });
+    // Position and heading a given distance along, shifted to the right of travel.
+    const at = (s, off = 0, dir = 1) => { s = clamp(s, 0, len); let a = 0, b = N - 1; while (b - a > 1) { const m = (a + b) >> 1; if (pts[m][3] <= s) a = m; else b = m; } const p = pts[a], q = pts[b], t = (s - p[3]) / (q[3] - p[3] || 1), l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, tx = (q[0] - p[0]) / l * dir, tz = (q[1] - p[1]) / l * dir; return [lerp(p[0], q[0], t) - tz * off, lerp(p[1], q[1], t) + tx * off, Math.atan2(tx, tz)]; };
+    const closest = (x, z) => { let bd = 1e9, bi = 0; for (let i = 0; i < N; i++) { const d = (pts[i][0] - x) ** 2 + (pts[i][1] - z) ** 2; if (d < bd) { bd = d; bi = i; } } return [Math.sqrt(bd), pts[bi][3], pts[bi][2]]; };
+    return { pts, w, mat, len, at, closest };
+  }
+  const spiral = []; for (let k = 0; k <= 22; k++) { const t = k / 22, a = -1.75 - t * TAU * 1.35, q = lerp(126, 13, t ** .62); spiral.push([MT.x + Math.cos(a) * q, MT.z + Math.sin(a) * q]); }
+  const coast = path([[xs[8], zs[1]], [347, -236], [347, -250], [352, -300], [330, -350], [270, -366], [190, -362], [120, -378], [40, -362], [-40, -338], [-120, -342], [-200, -374], [-275, -428], [-370, -484], [-460, -494], [-538, -440], [-553, -355], [-515, -270], [-440, -190], [-415, -110], [-405, -45], [-400, 30], [-396, 110], [-390, 190], [-396, 255], [-380, 302], [-335, 312], [-300, 303], [-278, 303], [xs[1], zs[7]]], 5.4, 'road');
+  coast.ends = [{ n: [8, 1], d: 2 }, { n: [1, 7], d: 3 }];   // street corner at each end, and which way the road leaves it
+  const paths = [coast, path([[xs[2], zs[0]], [xs[2], -320], [-187, -345], [-190, -368]], 4.6, 'road'), path([[xs[0], zs[3]], [-362, -45], [-385, -45], [-405, -45]], 4.6, 'road'),
+    path(spiral, 3.4, 'dirt', true), path([[-392, 285], [-412, 330], [-432, 372], [-440, 398]], 3, 'dirt'), path([[351, -292], [395, -300], [440, -325], [482, -340]], 3, 'dirt')];
+  const pathDist = (x, z) => { let b = 1e9; for (const p of paths) for (const q of p.pts) { const d = (q[0] - x) ** 2 + (q[1] - z) ** 2; if (d < b) b = d; } return Math.sqrt(b); };
+  // Ground height with the road beds cut in.
+  function graded(x, z) {
+    let h = shape(x, z), w = 0, sum = 0; if (townDist(x, z) < 11) return h;
+    let best = 0, y = 0; for (const p of paths) { const [d, , py] = p.closest(x, z), k = 1 - smooth((d - p.w - 4.5) / 15); if (k > 0) { sum += py * k; w += k; if (k > best) best = k; } }
+    return w ? lerp(h, sum / w, best) : h;
   }
 
   // Grid lines sit on every kerb and pavement edge, so ground cells never straddle two surfaces.
@@ -63,8 +122,8 @@ const W = (() => {
     }
     out.push(hi); return out;
   }
-  const gx = lines(xs, X0, X1, [QUAY]), gz = lines(zs, Z0, Z1, []);
-  const heights = gx.map(x => gz.map(z => shape(x, z)));
+  const gx = lines(xs, X0, X1, [QUAY, QUAY + .6]), gz = lines(zs, Z0, Z1, [QZ0, QZ0 + .6, QZ1 - .6, QZ1]);
+  const heights = gx.map(x => gz.map(z => graded(x, z)));
 
   const nearIdx = (arr, v) => { let b = -1; for (let i = 0; i < arr.length; i++) if (Math.abs(v - arr[i]) < HALF) b = i; return b; };
   const segIdx = (arr, v) => { for (let i = 0; i < arr.length - 1; i++) if (v > arr[i] && v < arr[i + 1]) return i; return -1; };
@@ -89,11 +148,17 @@ const W = (() => {
         if ((k === 1 ? nodeDegree(other, n) : nodeDegree(n, other)) >= 3) return k === 1 ? 'crossV' : 'crossH';
       return k === 1 ? 'roadV' : 'roadH';
     }
+    if (townDist(x, z) > 0) {
+      // Let the coast road through the pavement where it meets the grid.
+      if (paths.some(p => p.mat === 'road' && [p.pts[0], p === coast ? p.pts[p.pts.length - 1] : p.pts[0]].some(e => Math.abs(e[0] - x) < 11.5 && Math.abs(e[1] - z) < 11.5 && (Math.abs(e[0] - x) < 7 || Math.abs(e[1] - z) < 7)) && pathDist(x, z) < 7)) return 'asphalt';
+      if (isWalk(x, z)) return 'walk';
+      if (x > xs[NX - 1] && x < QUAY + .5 && z > QZ0 - 2 && z < QZ1 + 2) return 'concrete';
+      const h = shape(x, z), sl = Math.hypot(shape(x + 3, z) - shape(x - 3, z), shape(x, z + 3) - shape(x, z - 3)) / 6, k = rocky(x, z);
+      if (k > .5 ? sl > .62 || h > 50 || h < -.2 : sl > .9) return 'rock';
+      if (inland(x, z) < (z > zs[NZ - 1] && x > xs[1] - 10 ? 95 : 50) && k < .5 || ISLETS.some(i => Math.hypot(x - i[0], z - i[1]) < i[2]) && h < 1.6) return 'sand';
+      return 'grass';
+    }
     if (isWalk(x, z)) return 'walk';
-    if (x > xs[NX - 1]) return 'concrete';
-    if (z > zs[NZ - 1]) return 'sand';
-    if (x < xs[0]) return shape(x, z) < -.4 ? 'sand' : 'grass';
-    if (z < zs[0]) return 'rock';
     return GROUND[zoneOf(cellIdx(xs, x), cellIdx(zs, z))];
   }
   const cellType = [], raised = [];
@@ -101,7 +166,7 @@ const W = (() => {
     cellType.push([]); raised.push([]);
     for (let j = 0; j < gz.length - 1; j++) {
       const t = surface((gx[i] + gx[i + 1]) / 2, (gz[j] + gz[j + 1]) / 2);
-      cellType[i].push(t); raised[i].push(/^(road|cross|asphalt)/.test(t) ? 0 : KERB);
+      cellType[i].push(t); raised[i].push(/^(road|cross|asphalt|grass|sand|rock)/.test(t) && (t !== 'grass' || townDist((gx[i] + gx[i + 1]) / 2, (gz[j] + gz[j + 1]) / 2) > 0) ? 0 : KERB);
     }
   }
   const lookup = (arr, lo, hi) => {
@@ -120,7 +185,10 @@ const W = (() => {
     const h = u + v < 1 ? a + (b - a) * u + (c - a) * v : d + (c - d) * (1 - u) + (b - d) * (1 - v);
     return h + raised[i][j];
   }
-  const surfaceAt = (x, z) => (x <= X0 || x >= X1 || z <= Z0 || z >= Z1) ? 'water' : cellType[ixOf(x)][izOf(z)];
+  const bedW = Math.ceil((X1 - X0) / 2), bed = new Uint8Array(bedW * Math.ceil((Z1 - Z0) / 2));
+  for (const p of paths) for (let s = 0; s < p.len; s += 1.5) for (let o = -p.w; o <= p.w; o += 1.5) { const [x, z] = p.at(s, o); bed[Math.floor((z - Z0) / 2) * bedW + Math.floor((x - X0) / 2)] = p.mat === 'road' ? 1 : 2; }
+  const surfaceAt = (x, z) => { const t = groundAt(x, z), b = t === 'water' ? 0 : bed[Math.floor((z - Z0) / 2) * bedW + Math.floor((x - X0) / 2)]; return b ? b === 1 ? 'asphalt' : 'dirt' : t; };
+  const groundAt = (x, z) => (x <= X0 || x >= X1 || z <= Z0 || z >= Z1) ? 'water' : cellType[ixOf(x)][izOf(z)];
 
   // ---------- static mesh chunks ----------
   const chunks = new Map(), CH = 150;
@@ -151,6 +219,27 @@ const W = (() => {
       if (i < gx.length - 2 && raised[i + 1][j]) kerb(B, D);
       if (j > 0 && raised[i][j - 1]) kerb(A, B);
       if (j < gz.length - 2 && raised[i][j + 1]) kerb(D, C);
+    }
+  }
+
+  // Road surfaces draped over the graded ground, and a line of surf where the land meets the water.
+  for (const p of paths) for (let i = 0, k = 0; i < p.len; i += 2.5, k++) {
+    const a = i, b = Math.min(p.len, i + 2.5), n = 4; if (p.mat === 'road' && (a < 9 || (p === coast && b > p.len - 9))) continue;
+    const row = s => Array.from({ length: n + 1 }, (_, q) => { const [x, z] = p.at(s, lerp(-p.w, p.w, q / n)); return [x, terrain(x, z) + (p.mat === 'road' ? .09 : .06), z]; }), A = row(a), B = row(b);
+    for (let q = 0; q < n; q++) gb(A[q][0], A[q][2], p.mat === 'road' ? 'lane' : 'track').quad(A[q], A[q + 1], B[q + 1], B[q], 0xffffff, p.mat === 'road' ? [q / n, a / 8, (q + 1) / n, b / 8] : [q / 2, a / 8, (q + 1) / 2, b / 8]);
+    if (p === coast && k % 5 === 0) for (const o of [-1, 1]) { const [x, z] = p.at(a, o * (p.w + .7)), y = terrain(x, z); gb(x, z, 'vc').box(x - .07, y - .3, z - .07, x + .07, y + .85, z + .07, 0xf1ece0); gb(x, z, 'vc').box(x - .08, y + .6, z - .08, x + .08, y + .72, z + .08, 0xc8322b); }
+  }
+  const foam = new GB();
+  for (let i = 0; i < gx.length - 1; i++) for (let j = 0; j < gz.length - 1; j++) {
+    const P = (a, b) => [gx[a], heights[a][b] + raised[i][j], gz[b]], quad = [P(i, j), P(i + 1, j), P(i, j + 1), P(i + 1, j + 1)]; if (Math.min(...quad.map(p => p[1])) > SEA || Math.max(...quad.map(p => p[1])) < SEA || pathDist(gx[i], gz[j]) < 1 || townDist(gx[i], gz[j]) === 0) continue;
+    for (const t of [[quad[0], quad[2], quad[1]], [quad[1], quad[2], quad[3]]]) {
+      const c = []; for (let k = 0; k < 3; k++) { const a = t[k], b = t[(k + 1) % 3]; if ((a[1] - SEA) * (b[1] - SEA) < 0) { const q = (SEA - a[1]) / (b[1] - a[1]); c.push([lerp(a[0], b[0], q), lerp(a[2], b[2], q)]); } } if (c.length < 2) continue;
+      // Offsets follow the slope at each point, so neighbouring pieces meet. Two bands, the inner one brighter.
+      const n = c.map(([x, z]) => { const e = 5, a = shape(x - e, z) - shape(x + e, z), b = shape(x, z - e) - shape(x, z + e), l = Math.hypot(a, b) || 1; return [a / l, b / l, (l / e / 2 < .28 ? 3.4 : 1.5) + Math.sin(x * .21 + z * .17) * .7]; });
+      for (const k of [1, .42]) {
+        const at = (m, d) => [c[m][0] + n[m][0] * d, 0, c[m][1] + n[m][1] * d], q = [at(0, -1.8), at(1, -1.8), at(1, n[1][2] * k), at(0, n[0][2] * k)], up = (q[1][2] - q[0][2]) * (q[2][0] - q[0][0]) - (q[1][0] - q[0][0]) * (q[2][2] - q[0][2]) > 0;
+        foam.quad(...(up ? q : q.reverse()), 0xffffff);
+      }
     }
   }
 
@@ -219,7 +308,7 @@ const W = (() => {
   const RADIUS = { lamp: .22, signal: .25, hydrant: .3, bin: .35, bench: .6, palm: .35, tree: .4, pine: .4, mailbox: .35, cone: .25, crate: .6, umbrella: .15, pump: .5 };
   const SOLID = new Set(['palm', 'tree', 'pine']);
   function prop(type, x, z, ry = 0, s = 1) {
-    const y = terrain(x, z), r = RADIUS[type] || .3;
+    if (townDist(x, z) > 0 && pathDist(x, z) < 7.5) return {}; const y = terrain(x, z), r = RADIUS[type] || .3;
     const p = { type, x, y, z, ry, s, i: (props[type] ||= []).length };
     props[type].push(p);
     p.col = addCol({ x0: x - r, x1: x + r, z0: z - r, z1: z + r, r, x, z, top: y + 2, y0: y - 5, prop: SOLID.has(type) ? null : p, tree: SOLID.has(type) ? p : null });
@@ -477,7 +566,7 @@ const W = (() => {
 
   for (let i = 0; i < NX - 1; i++) for (let j = 0; j < NZ - 1; j++) {
     const z = zoneOf(i, j), r = [xs[i] + 11, zs[j] + 11, xs[i + 1] - 11, zs[j + 1] - 11], cx = (r[0] + r[2]) / 2, cz = (r[1] + r[3]) / 2;
-    if (z === 'park' || (i === 7 && (j === 1 || j === 2))) continue;
+    if (wildBlock(i, j) || z === 'park' || (i === 7 && (j === 1 || j === 2))) continue;
     if (i === 3 && j === 4) {
       const b = building(r[0] + 6, r[1] + 4, r[2] - 6, r[3] - 20, 5, 'office', 0xffffff);
       panel('big', 0, r[0] + 6, r[1] + 4, r[2] - 6, r[3] - 20, b.base + 4.2, 14, 3, bigUV(1));
@@ -552,7 +641,7 @@ const W = (() => {
     vbox(pierX - 6.5, y, wheel.z - .4, pierX - 5.7, y + 1, wheel.z + .4, 0x444444);
     building(pierX - 12, ez + 1, pierX - 6, ez + 5, 0, 'stucco', 0xf0b894, { shop: true, plain: true });
     spots.push([pierX + 10, ez + 19, y]); pickupSpots.push(['coffee', pierX + 9, ez + 3, y]);
-    const lx = xs[0] - 38, lz = zb + 22, ly = terrain(lx, lz), q = vc(lx, lz).at(lx, ly - 1.5, lz);
+    const lx = -455, lz = 414, ly = terrain(lx, lz), q = vc(lx, lz).at(lx, ly - 1.5, lz);
     q.tube([{ y: 0, rx: 9 }, { y: 2.6, rx: 7.5 }], 7, 0x82786b);
     for (let k = 0; k < 5; k++) q.tube([{ y: 2.6 + k * 4, rx: 3.4 - k * .28 }, { y: 6.6 + k * 4, rx: 3.12 - k * .28 }], 8, k % 2 ? 0xc8322b : 0xf6f1e4, false);
     q.tube([{ y: 22.6, rx: 2.8 }, { y: 23, rx: 2.8 }], 8, 0x3a3a3a); q.tube([{ y: 23, rx: 1.5 }, { y: 25.2, rx: 1.5 }], 6, 0xffe9a8); q.tube([{ y: 25.2, rx: 2 }, { y: 26.8, rx: .1 }], 8, 0xc8322b); q.reset();
@@ -570,16 +659,55 @@ const W = (() => {
     }
   }
   // East quay: cranes and boxes
-  for (let j = 0; j < NZ - 1; j += 2) {
-    const x = QUAY - 12, z = (zs[j] + zs[j + 1]) / 2, y = terrain(x, z), g = vc(x, z), c = 0x2f7f94;
+  for (const z of [-168, -88, 62]) {
+    const x = QUAY - 12, y = terrain(x, z), g = vc(x, z), c = 0x2f7f94;
     for (const a of [-5, 5]) for (const b of [-6, 6]) { g.box(x + a - .5, y, z + b - .5, x + a + .5, y + 18, z + b + .5, c); box(x + a - .5, z + b - .5, x + a + .5, z + b + .5, y + 18); }
     g.box(x - 8, y + 18, z - 1.2, x + 30, y + 20, z + 1.2, c, { bottom: true }); g.box(x - 6, y + 17, z - 6.5, x + 6, y + 18, z + 6.5, c, { bottom: true }); g.box(x - 2, y + 20, z - 2, x + 2, y + 23, z + 2, 0xf4efe2);
     spots.push([x + 9, z]);
   }
-  for (let k = 0; k < 16; k++) container(QUAY - R.range(9, 24), R.range(zs[0], zs[NZ - 1]), R.chance(.5));
+  for (let k = 0; k < 16; k++) container(QUAY - R.range(9, 24), R.range(QZ0 + 8, QZ1 - 8), R.chance(.5));
   spots.push([xs[0] - 30, zs[2] + 20], [xs[5] + 40, zs[0] - 24], [xs[7] + 30, zs[NZ - 1] + 34], [xs[2] + 30, zs[0] - 22]);
   for (let k = 0; k < 26; k++) prop('pine', R.range(xs[0] - 40, xs[4]), zs[0] - R.range(16, 26), R() * 6, R.range(.9, 1.6));
   for (let k = 0; k < 20; k++) prop('tree', xs[0] - R.range(15, 30), R.range(zs[0], zs[5]), R() * 6, R.range(.9, 1.4));
+
+  // ---------- open country ----------
+  {
+    const Q = makeRng(909), wild = (x, z) => townDist(x, z) > 9 && pathDist(x, z) > 9 && !inHarbour(x, z) && !(x > xs[NX - 1] && x < QUAY && z > QZ0 && z < QZ1);
+    // Cottages strung out along the coast road, so the town frays at the edges.
+    const homes = [], clear = (x, z, d) => homes.every(h => Math.hypot(h[0] - x, h[1] - z) > d);
+    for (let k = 0; k < 900 && homes.length < 34; k++) {
+      const s = Q.range(30, coast.len - 30), o = Q.pick([-1, 1]) * Q.range(17, 38), [x, z, yaw] = coast.at(s, o), y = terrain(x, z);
+      if (y < .3 || y > 26 || townDist(x, z) < 14 || pathDist(x, z) < 15 || !clear(x, z, 19) || inHarbour(x + 12, z) || groundAt(x, z) !== 'grass') continue; const [lo, hi] = hRange(x - 6, z - 6, x + 6, z + 6); if (hi - lo > 3.4) continue;
+      const fx = Math.cos(yaw) * Math.sign(o), fz = -Math.sin(yaw) * Math.sign(o); house(x, z, Math.abs(fz) > Math.abs(fx) ? fz > 0 ? 0 : 2 : fx > 0 ? 1 : 3); homes.push([x, z]);
+      if (Q.chance(.5)) parking.push({ x: coast.at(s + 7, Math.sign(o) * 8.6)[0], z: coast.at(s + 7, Math.sign(o) * 8.6)[1], yaw: coast.at(s + 7)[2] + (o < 0 ? Math.PI : 0), p: .8 });
+    }
+    for (let k = 0, n = 0; k < 4000 && n < 430; k++) {
+      const x = Q.range(X0, X1), z = Q.range(Z0, Z1), t = groundAt(x, z), h = terrain(x, z); if (h < .3 || h > 62 || !wild(x, z) || !clear(x, z, 9)) continue;
+      const wood = Math.sin(x / 41 + 1) + Math.sin(z / 37 + x / 90) + Q.range(-.9, .9);
+      if (t === 'grass' && wood > -.1) { prop(z < -120 || h > 9 ? (Q.chance(.8) ? 'pine' : 'tree') : Q.chance(.75) ? 'tree' : 'pine', x, z, Q() * 6, Q.range(.9, 1.9)); n++; }
+      else if (t === 'sand' && Q.chance(.22)) { prop('palm', x, z, Q() * 6, Q.range(.85, 1.3)); n++; }
+    }
+    const boulder = (x, z, s, y = terrain(x, z)) => { const g = vc(x, z).at(x, y - s * .4, z, Q() * 6, Q.range(-.2, .2), Q.range(-.2, .2)), c = Q.pick([0x82786b, 0x91867a, 0x746a60]); g.tube([{ y: 0, rx: s, rz: s * .8 }, { y: s * .7, rx: s * .85, rz: s * .75 }, { y: s * 1.25, rx: s * .35, rz: s * .4 }], 6, i => i ? shade(c, 1.12) : c); g.reset(); box(x - s * .7, z - s * .6, x + s * .7, z + s * .6, y + s * .72); };
+    for (let k = 0, n = 0; k < 2500 && n < 75; k++) { const x = Q.range(X0, X1), z = Q.range(Z0, Z1), t = groundAt(x, z); if (terrain(x, z) > -1 && wild(x, z) && (t === 'rock' || (t === 'grass' && Q.chance(.12))) && clear(x, z, 10)) { boulder(x, z, Q.range(.7, 2.6)); n++; } }
+    for (const [x, z, s] of [[-650, -300, 7], [-662, -322, 4], [-575, -548, 8], [-300, -548, 6], [60, -432, 5], [72, -441, 3], [615, -360, 7], [604, -385, 4], [-545, 455, 5], [-532, 470, 3]]) { const y = terrain(x, z), c = 0x7d7266, g = vc(x, z).at(x, y, z); g.tube([{ y: 0, rx: s * 1.1 }, { y: 6 + s, rx: s * .8 }, { y: 7 + s * 1.7, rx: s * .45 }], 7, i => i ? shade(c, 1.15) : c); g.reset(); box(x - s * .7, z - s * .7, x + s * .7, z + s * .7, y + 6 + s); }
+    for (let k = 0; k < 16; k++) { const z = Q.range(40, 270), x = -Math.sqrt(Math.max(0, (coastR(-440, z) - Q.range(16, 30)) ** 2 - z * z)); if (terrain(x, z) > -.6) prop('umbrella', x, z, Q() * 6); }
+    for (let k = 0, n = 0; k < 400 && n < 34; k++) { const x = Q.range(-250, 300), z = Q.range(325, 372); if (groundAt(x, z) === 'sand' && terrain(x, z) > -.4 && Math.abs(x - (xs[4] + 20)) > 12 && props.umbrella.every(u => Math.hypot(u.x - x, u.z - z) > 7)) { prop('umbrella', x, z, Q() * 6); n++; } }
+    // Summit: cairn, bench and a ramp that nobody has ever approved
+    const sy = terrain(MT.x, MT.z); boulder(MT.x - 5, MT.z - 4, 1.5); vbox(MT.x - 5.1, sy, MT.z - 4.1, MT.x - 4.9, sy + 6, MT.z - 3.9, 0xe9ddc4); vbox(MT.x - 4.9, sy + 4.9, MT.z - 4.03, MT.x - 3.1, sy + 5.9, MT.z - 3.97, 0xc8322b, { bottom: true });
+    prop('bench', MT.x + 3, MT.z - 5, .6); ramp(MT.x + 9, MT.z + 7, 5, 9, 2.8, 1); places.summit = { x: MT.x, z: MT.z };
+    // A freighter alongside, with a gangway
+    const hx = QUAY + 12.5, hz = -20, g = vc(hx, hz), L = 41, B = 9.5, hull = 0x2d4a5e, D = 4.2;
+    g.box(hx - B, -5, hz - L, hx + B, D, hz + L - 12, hull, { top: 0x8a4a3a }); g.box(hx - B - .05, -5, hz - L - .05, hx + B + .05, SEA + 1.1, hz + L - 12, 0x9a3a2c, { noTop: true });
+    for (const [y0, y1, e, c] of [[-5, D, 0, hull], [-5, SEA + 1.1, .05, 0x9a3a2c]]) { const q = (y1 + 5) / (D + 5), n = hz + L + 2 + q * 4 + e, m = y1 + (e ? 0 : 1), a = hz + L - 12; g.quad([hx, y0, hz + L + 2 + e], [hx + B + e, y0, a], [hx + B + e, y1, a], [hx, m, n], c); g.quad([hx - B - e, y0, a], [hx, y0, hz + L + 2 + e], [hx, m, n], [hx - B - e, y1, a], c); }
+    g.tri([hx - B, D, hz + L - 12], [hx, D + 1, hz + L + 6], [hx + B, D, hz + L - 12], 0x8a4a3a);
+    g.box(hx - 7, D, hz - L + 2, hx + 7, D + 9, hz - L + 12, 0xf1ece0); g.box(hx - 8.5, D + 9, hz - L + 3, hx + 8.5, D + 11.6, hz - L + 10, 0xf1ece0, { bottom: true }); g.box(hx - 7.6, D + 9.8, hz - L + 9.9, hx + 7.6, D + 11, hz - L + 10.1, 0x2b3d47); g.box(hx - 1.6, D + 11.6, hz - L + 4, hx + 1.6, D + 16, hz - L + 7, 0xc8322b);
+    box(hx - B, hz - L, hx + B, hz + L - 10, D); box(hx - 7, hz - L + 2, hx + 7, hz - L + 12, D + 9);
+    for (let r = 0; r < 4; r++) for (let c = 0; c < 2; c++) { const x = hx - 3.4 + c * 6.8, z = hz - 20 + r * 11, hgt = Q.int(1, 2); for (let l = 0; l < hgt; l++) gb(x, z, 'corr').box(x - 2.4, D + l * 2.6, z - 4, x + 2.4, D + l * 2.6 + 2.6, z + 4, Q.pick(BOXCOL), { uv: 2 }); box(x - 2.4, z - 4, x + 2.4, z + 4, D + hgt * 2.6, D - .1); }
+    const gz0 = hz + 24, qy = terrain(QUAY - 9, gz0); addCol({ x0: QUAY - 9, x1: hx - B, z0: gz0 - 1.3, z1: gz0 + 1.3, top: D, y0: -99, ramp: [1, 1, qy, D - qy] });
+    g.quad([QUAY - 9, qy + .02, gz0 + 1.3], [hx - B, D, gz0 + 1.3], [hx - B, D, gz0 - 1.3], [QUAY - 9, qy + .02, gz0 - 1.3], 0xb9a98c); for (const o of [-1.3, 1.3]) g.quad([QUAY - 9, qy + .9, gz0 + o], [hx - B, D + .9, gz0 + o], [hx - B, D + 1, gz0 + o], [QUAY - 9, qy + 1, gz0 + o], 0xf1b81f), g.quad([hx - B, D + .9, gz0 + o], [QUAY - 9, qy + .9, gz0 + o], [QUAY - 9, qy + 1, gz0 + o], [hx - B, D + 1, gz0 + o], 0xf1b81f);
+    spots.push([hx, hz + 26, D], [MT.x + 1, MT.z + 2], [170, 502], [622, 40], [482, -340], [-470, -505]);
+    for (let s = 40; s < coast.len - 30; s += 52) { const o = Math.floor(s / 52) % 2 ? 1 : -1, [x, z, yaw] = coast.at(s, o * 8.2); prop('lamp', x, z, yaw - o * Math.PI / 2 + Math.PI); }
+  }
 
   // Billboards along the edges of town
   [[xs[3] + 14, zs[0] - 15, 0], [xs[6] + 20, zs[0] - 15, 0], [xs[0] - 15, zs[4] + 30, 1], [xs[NX - 1] + 15, zs[5] + 30, 3], [xs[5] + 40, zs[0] - 15, 0]].forEach(([x, z, s], n) => {
@@ -644,6 +772,6 @@ const W = (() => {
   }
   const hasSignal = (i, j) => nodeDegree(i, j) >= 3;
 
-  return { xs, zs, NX, NZ, X0, X1, Z0, Z1, QUAY, SEA, HALF, gx, gz, cellType, chunks, props, parking, spots, pickupSpots, sprays, ramps, places, footprints, wheel, signals,
+  return { xs, zs, NX, NZ, X0, X1, Z0, Z1, QUAY, SEA, HALF, gx, gz, cellType, chunks, props, parking, spots, pickupSpots, sprays, ramps, places, footprints, wheel, signals, coast, paths, foam, townDist, pathDist,
     dirs, exits, open, nextStep, nearestNode, hasSignal, nodeDegree, terrain, surfaceAt, ground, near, ray, topAt, zoneName, zoneOf, cellIdx, V, H };
 })();

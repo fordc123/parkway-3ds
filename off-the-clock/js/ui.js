@@ -71,10 +71,12 @@ function readInput() {
 
 // ---------- maps ----------
 const COL = { road: '#30343a', walk: '#a79f8f', grass: '#6f8f49', sand: '#dfc488', concrete: '#bdb5a3', plaza: '#c9ab88', dirt: '#a8855c', rock: '#8b8071' };
-const MS = 1.25, mapImg = document.createElement('canvas'); mapImg.width = (W.X1 - W.X0) * MS; mapImg.height = (W.Z1 - W.Z0) * MS;
+const MS = 1, mapImg = document.createElement('canvas'); mapImg.width = (W.X1 - W.X0) * MS; mapImg.height = (W.Z1 - W.Z0) * MS;
 {
   const g = mapImg.getContext('2d'), rect = (x0, z0, x1, z1) => g.fillRect(Math.floor((x0 - W.X0) * MS), Math.floor((z0 - W.Z0) * MS), Math.ceil((x1 - x0) * MS) + 1, Math.ceil((z1 - z0) * MS) + 1);
-  for (let i = 0; i < W.gx.length - 1; i++) for (let j = 0; j < W.gz.length - 1; j++) { const t = W.cellType[i][j], x = (W.gx[i] + W.gx[i + 1]) / 2, z = (W.gz[j] + W.gz[j + 1]) / 2; g.fillStyle = W.terrain(x, z) < W.SEA ? '#2b7488' : COL[t] || COL.road; rect(W.gx[i], W.gz[j], W.gx[i + 1], W.gz[j + 1]); }
+  { const t = document.createElement('canvas'), w = t.width = mapImg.width >> 1, h = t.height = mapImg.height >> 1, q = t.getContext('2d'), im = q.createImageData(w, h), px = new Map(); for (const k in COL) px.set(k, rgb(parseInt(COL[k].slice(1), 16)).map(v => v * 255));
+    for (let b = 0; b < h; b++) for (let a = 0; a < w; a++) { const x = W.X0 + a * 2 + 1, z = W.Z0 + b * 2 + 1, y = W.terrain(x, z), c = y < W.SEA ? y < -3.5 ? [43, 116, 136] : [66, 150, 166] : px.get(W.surfaceAt(x, z)) || px.get('road'), l = y > 1 ? clamp(1 + (y - W.terrain(x + 4, z + 4)) * -.09, .78, 1.2) : 1, o = (b * w + a) * 4; im.data[o] = c[0] * l; im.data[o + 1] = c[1] * l; im.data[o + 2] = c[2] * l; im.data[o + 3] = 255; }
+    q.putImageData(im, 0, 0); g.imageSmoothingEnabled = false; g.drawImage(t, 0, 0, mapImg.width, mapImg.height); }
   g.fillStyle = '#7f7363'; for (const f of W.footprints) rect(...f);
   g.fillStyle = '#9a7a56'; rect(W.wheel.x - 7, W.zs[W.NZ - 1] + 40, W.wheel.x + 7, W.wheel.z - 12); rect(W.wheel.x - 13, W.wheel.z - 13, W.wheel.x + 13, W.wheel.z + 9);
 }
@@ -95,8 +97,8 @@ function drawMini() {
 }
 function drawBig() {
   const c = $('bigmap'), g = c.getContext('2d'); c.width = mapImg.width; c.height = mapImg.height; g.drawImage(mapImg, 0, 0); const at = (x, z) => [(x - W.X0) * MS, (z - W.Z0) * MS];
-  g.textAlign = 'center'; g.font = '800 34px "Saira Extra Condensed",sans-serif'; g.lineWidth = 6; g.strokeStyle = 'rgba(20,18,15,.75)'; g.fillStyle = '#fff';
-  const mid = (i, j) => at((W.xs[i] + W.xs[i + 1]) / 2, (W.zs[j] + W.zs[j + 1]) / 2); for (const [n, i, j, dx] of [['The Rise', 1, 1, 0], ['Fennel Park', 1, 3, 50], ['Cannery Docks', 6, 3, 40], ['Lantern Row', 4, 2, 0], ['Sandbar', 5, 6, 40], ['The Works', 4, 0, 0], ['Old Quarter', 6, 5, 0]]) { const [x, y] = mid(i, j); g.strokeText(n, x + dx, y); g.fillText(n, x + dx, y); }
+  g.textAlign = 'center'; g.font = '800 40px "Saira Extra Condensed",sans-serif'; g.lineWidth = 6; g.strokeStyle = 'rgba(20,18,15,.75)'; g.fillStyle = '#fff';
+  const mid = (i, j) => at((W.xs[i] + W.xs[i + 1]) / 2, (W.zs[j] + W.zs[j + 1]) / 2); for (const [n, x, y] of [['The Rise', 1, 1, 0], ['Fennel Park', 1, 3, 50], ['Cannery Docks', 6, 3, 40], ['Lantern Row', 4, 2, 0], ['Sandbar', 5, 6, 40], ['The Works', 4, 0, 0], ['Old Quarter', 6, 5, 0]].map(q => [q[0], ...mid(q[1], q[2]).map((v, i) => i ? v : v + q[3])]).concat([['Mount Vesper', ...at(-430, -300)], ['Gull Cape', ...at(470, -325)], ['Lighthouse Point', ...at(-430, 440)], ['Westbay', ...at(-420, 120)], ['The Dunes', ...at(350, 270)]])) { g.strokeText(n, x, y); g.fillText(n, x, y); }
   for (const [p, l, col] of PLACES()) letter(g, ...at(p.x, p.z), l, col, '#fff', 30); for (const p of pickups) if (WEAPONS[p.type] && p.fixed && !p.price) dot(g, ...at(p.x, p.z), 6, '#ff7a3c'); if (FARE.to) dot(g, ...at(FARE.to[0], FARE.to[1]), 9, '#ffd23a');
   const [x, y] = at(P.x, P.z); g.save(); g.translate(x, y); g.rotate(Math.PI - P.yaw); g.fillStyle = '#c8281e'; g.strokeStyle = '#fff'; g.lineWidth = 5; g.beginPath(); g.moveTo(0, -22); g.lineTo(15, 18); g.lineTo(0, 9); g.lineTo(-15, 18); g.closePath(); g.stroke(); g.fill(); g.restore();
 }

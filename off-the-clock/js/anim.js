@@ -85,6 +85,14 @@ function poseHuman(h, a, dt) {
     key = 'sit'; const w = (a.steer || 0) * 2.6; t.pos = [0, .43, 0]; t.torso = [-.16, -(a.steer || 0) * .12, (a.steer || 0) * .12]; t.head = [.12, -(a.steer || 0) * .8, -(a.steer || 0) * .1];
     legTo(t, 1, .13, .25, .62, -.35, .1); legTo(t, -1, -.11, .24 - (a.gas ? .012 : 0), .64, a.gas ? .02 : -.3, .05);
     for (const s of [1, -1]) { const g = (s > 0 ? .35 : Math.PI - .35) - w; armTo(t, s, [Math.cos(g) * .17, .27 + Math.sin(g) * .13, .43 + Math.sin(g) * .07], [s * .8, -1, 0]); }
+  } else if (a.ride) {   // passenger seat
+    key = 'ride'; t.pos = [0, .43, 0]; t.torso = [-.14, .06, 0]; t.head = [.1, look, 0]; legTo(t, 1, .11, .25, .6, -.3, .1); legTo(t, -1, -.11, .25, .58, -.3, .1); armTo(t, 1, [.14, .02, .3]); armTo(t, -1, [-.14, .02, .28]);
+  } else if (a.bench) {
+    key = 'bench'; const b = Math.sin(T * 1.6 + h.seed) * .012; t.pos = [0, .56, -.04]; t.torso = [-.13 + b, 0, Math.sin(h.seed * 9) * .05]; t.head = [.1, look, 0]; legTo(t, 1, .13, ANKLE, .42, 0, .15); legTo(t, -1, -.13, ANKLE, .37, 0, .15);
+    if (h.seed > 3) { armTo(t, 1, [.14, .02, .3]); armTo(t, -1, [-.13, .02, .28]); } else { armTo(t, 1, [.62, .4, -.12], [.4, -1, -.6]); armTo(t, -1, [-.13, .02, .28]); }
+  } else if (a.lie) {   // flat out on a towel
+    key = 'lie'; const b = Math.sin(T * 1.3 + h.seed) * .01; t.pos = [0, .17, -.1]; t.hips = [-1.5, 0, 0]; t.torso = [.02 + b, 0, 0]; t.head = [.12, Math.sin(h.seed * 5) * .5, 0]; t.tL = [-.55, 0, .1]; t.sL = [1, 0, 0]; t.tR = [-.03, 0, -.1]; t.sR = [.05, 0, 0]; t.ftL = [-.3, 0, 0]; t.ftR = [.3, 0, 0];
+    armTo(t, 1, [.12, .72, -.1], [1, 0, 0]); armTo(t, -1, [-.3, -.1, .02], [-1, 0, 0]);
   } else if (a.down) {
     const up = a.rise || 0, f = Math.min(1, (a.flail || 0) / 9);
     if (up > 0) {   // gather the feet, push off one hand, stand
@@ -115,6 +123,7 @@ function poseHuman(h, a, dt) {
   else {
     key = 'idle'; stand(t, h, a, T); t.head[1] += look;
     if (a.fold) { key = 'fold'; armTo(t, -1, [.13, .25, .185], [-.9, -1, .25]); armTo(t, 1, [-.13, .31, .2], [.9, -1, .25]); t.torso[0] -= .04; }
+    if (a.talk) { key = 'talk'; const q = T * 1.9 + h.seed * 7, on = smooth(Math.sin(T * .55 + h.seed * 3) * 2 + .3), g = Math.sin(q) * .5 + Math.sin(q * 1.7) * .5; armTo(t, 1, mix3([.27, -.08, .1], [.24 + g * .07, .16 + Math.abs(g) * .1, .3], on)); armTo(t, -1, mix3([-.27, -.08, .1], [-.22 + g * .06, .13 + Math.abs(Math.cos(q)) * .12, .29], on)); t.head[0] += Math.sin(q * 1.3) * .07; t.head[1] += Math.sin(T * .4 + h.seed) * .3; }
     if (a.cower) { key = 'cower'; const s = Math.sin(T * 17) * .012; t.pos = [0, .5, -.1]; t.hips = [.35, 0, 0]; t.torso = [.62 + s, 0, 0]; t.head = [.45, s * 3, 0]; legTo(t, 1, .16, ANKLE, .1, 0, .3); legTo(t, -1, -.16, ANKLE + .05, -.16, .6, .1); armTo(t, 1, [.07, .76, .06], [1, 0, .6]); armTo(t, -1, [-.07, .74, .07], [-1, 0, .6]); }
     if (a.hail) { key = 'hail'; const w = Math.sin(T * 7); armTo(t, -1, [-.42 + w * .12, .98, .1], [-1, .2, 0]); t.torso[2] -= .07; t.head[0] -= .08; }
   }

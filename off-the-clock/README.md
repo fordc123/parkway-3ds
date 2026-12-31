@@ -1,8 +1,9 @@
 # Off the Clock
 
 An original open-world browser game with retro low-poly graphics and touch
-controls. Ben Raque has the day off in the seaside town of Port Vesper. There
-are no missions and no story.
+controls. Ben Raque has the day off in the seaside town of Port Vesper, on an
+island with a mountain, beaches, a harbour and a coast road all the way round.
+There are no missions and no story.
 
 It is separate from the Parkway 3DS engine in the rest of this repository and
 shares no code with it.
@@ -28,10 +29,10 @@ Open `index.html` in a browser. There is no build step and no server.
 ## Files
 
 - `js/core.js`: maths, mesh builder, textures, materials
-- `js/world.js`: the town, its height grid, colliders and street graph
+- `js/world.js`: the island and town, height grid, roads, colliders
 - `js/models.js`: people, vehicles, weapons, props
 - `js/anim.js`: character animation, inverse kinematics, car doors
-- `js/game.js`: rendering, physics, traffic, police, combat, camera
+- `js/game.js`: rendering, physics, crowds, traffic, police, combat
 - `js/gore.js`: blood, wounds, severed limbs (switch off under Pause)
 - `js/audio.js`: synthesised effects and radio
 - `js/ui.js`: input, HUD, maps, menus

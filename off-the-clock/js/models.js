@@ -100,19 +100,41 @@ function humanParts(o) {
   humanGeo.set(k, r); return r;
 }
 const pivot = (parent, x, y, z) => { const o = new THREE.Object3D(); o.position.set(x, y, z); o.rotation.order = 'YXZ'; parent.add(o); return o; };
+// Which piece of geometry hangs from which joint.
+const LIMBS = [['torso', 'torso'], ['head', 'head'], ['aL', 'ua'], ['fL', 'la'], ['aR', 'ua'], ['fR', 'la'], ['tL', 'th'], ['sL', 'sh'], ['ftL', 'ft'], ['tR', 'th'], ['sR', 'sh'], ['ftR', 'ft']];
+// Glue pieces into one geometry, each moved by its own matrix or tagged with its own bone.
+function mergeGeo(list) {
+  const n = list.reduce((a, l) => a + l.g.attributes.position.count, 0), out = new THREE.BufferGeometry(), A = { position: new Float32Array(n * 3), normal: new Float32Array(n * 3), color: new Float32Array(n * 3) }, si = new Uint16Array(n * 4), sw = new Float32Array(n * 4); let o = 0; const v = new THREE.Vector3();
+  for (const { g, m, bone } of list) {
+    const c = g.attributes.position.count; for (const k in A) A[k].set(g.attributes[k].array.subarray(0, c * 3), o * 3);
+    if (m) for (let i = o; i < o + c; i++) { v.fromArray(A.position, i * 3).applyMatrix4(m).toArray(A.position, i * 3); v.fromArray(A.normal, i * 3).transformDirection(m).toArray(A.normal, i * 3); }
+    for (let i = o; i < o + c; i++) { si[i * 4] = bone || 0; sw[i * 4] = 1; } o += c;
+  }
+  for (const k in A) out.setAttribute(k, new THREE.BufferAttribute(A[k], 3)); if (list[0].bone != null) { out.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4)); out.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4)); }
+  return out;
+}
+const UNIT = new THREE.Matrix4();
 function makeHuman(o) {
   const g = humanParts(o), root = new THREE.Object3D(), m = geo => new THREE.Mesh(geo, MAT.vc);
   root.rotation.order = 'YXZ';
   const hips = pivot(root, 0, .93, 0), torso = pivot(hips, 0, .02, 0), head = pivot(torso, 0, .57, 0);
-  torso.add(m(g.torso)); head.add(m(g.head));
-  const arm = s => { const u = pivot(torso, s * .235, .47, 0), l = pivot(u, 0, -.29, 0); u.add(m(g.ua)); l.add(m(g.la)); return [u, l]; };
-  const leg = s => { const u = pivot(hips, s * .092, -.02, 0), l = pivot(u, 0, -.44, 0), f = pivot(l, 0, -.4, 0); u.add(m(g.th)); l.add(m(g.sh)); f.add(m(g.ft)); return [u, l, f]; };
-  const [aL, fL] = arm(1), [aR, fR] = arm(-1), [tL, sL, ftL] = leg(1), [tR, sR, ftR] = leg(-1), hand = pivot(fR, 0, -.31, .02);
+  const arm = s => { const u = pivot(torso, s * .235, .47, 0); return [u, pivot(u, 0, -.29, 0)]; }, leg = s => { const u = pivot(hips, s * .092, -.02, 0), l = pivot(u, 0, -.44, 0); return [u, l, pivot(l, 0, -.4, 0)]; };
+  const [aL, fL] = arm(1), [aR, fR] = arm(-1), [tL, sL, ftL] = leg(1), [tR, sR, ftR] = leg(-1), hand = pivot(fR, 0, -.31, .02), J = { torso, head, aL, fL, aR, fR, tL, sL, ftL, tR, sR, ftR };
+  if (!g.skin) { g.skin = mergeGeo(LIMBS.map(([, p], i) => ({ g: g[p], bone: i }))); g.skin.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, .9, 0), 1.7); }
+  const body = new THREE.SkinnedMesh(g.skin, MAT.skin); root.add(body); body.bind(new THREE.Skeleton(LIMBS.map(l => J[l[0]]), LIMBS.map(() => UNIT)), UNIT);
   const off = {}; for (const j of JOINTS) off[j] = [0, 0, 0];
-  const calm = o.ben || o.cop, h = { root, hips, torso, head, aL, fL, aR, fR, tL, sL, tR, sR, ftL, ftR, hand, phase: Math.random() * 6, seed: Math.random() * 6, off, offP: [0, 0, 0], key: null, turn: 0, acc: 0, sp: 0, bank: 0, fidT: 2, flSide: 1,
+  const calm = o.ben || o.cop, h = { look: o, body, root, hips, torso, head, aL, fL, aR, fR, tL, sL, tR, sR, ftL, ftR, hand, phase: Math.random() * 6, seed: Math.random() * 6, off, offP: [0, 0, 0], key: null, turn: 0, acc: 0, sp: 0, bank: 0, fidT: 2, flSide: 1,
     style: calm ? { swing: 1, stoop: 0, bounce: 1 } : { swing: rand(.55, 1.3), stoop: rand(-.03, .11), bounce: rand(.7, 1.5) }, prop: null };
   if (!calm) { const q = Math.random(); h.prop = q < .15 ? 'phone' : q < .3 ? 'bag' : q < .45 ? 'pockets' : null; if (h.prop === 'phone' || h.prop === 'bag') hand.add(h.held = m(HELD[h.prop])); }
   return h;
+}
+// Swap the single skin for separate limbs, for when one has to come off.
+function unskin(h) { if (!h.body) return; const g = humanParts(h.look); h.root.remove(h.body); h.body.skeleton.dispose(); h.body = null; for (const [j, p] of LIMBS) h[j].add(new THREE.Mesh(g[p], MAT.vc)); }
+// A person frozen in a car seat, as one plain geometry. Traffic is full of these.
+const seated = new Map();
+function seatedGeo(o, driving) {
+  const k = JSON.stringify(o) + driving; if (seated.has(k)) return seated.get(k); const h = makeHuman(o), g = humanParts(o); h.prop = null; poseHuman(h, driving ? { sit: true, steer: 0 } : { ride: true }, .001); h.root.updateMatrixWorld(true);
+  const r = mergeGeo(LIMBS.map(([j, p]) => ({ g: g[p], m: h[j].matrixWorld }))); seated.set(k, r); return r;
 }
 const HELD = (() => { const p = new GB(), b = new GB(); p.cbox(0, -.05, .03, .06, .12, .014, 0x1a1c20); p.cbox(0, -.05, .038, .05, .1, .004, 0x9fd3e0); b.cbox(0, -.22, 0, .1, .26, .3, 0xc8955a); b.cbox(0, -.05, 0, .02, .1, .16, 0x6b4a2c); return { phone: p.build(), bag: b.build() }; })();
 function randomPerson() {
@@ -159,10 +181,12 @@ function wheelGeo(r) {
 }
 const paintMats = new Map();
 const paintMat = c => { if (!paintMats.has(c)) paintMats.set(c, retro(new THREE.MeshLambertMaterial({ color: c, vertexColors: true }))); return paintMats.get(c); };
+// Front seats: sideways offset, height of the sitter's feet, and how far forward. Heads end up just under the roof.
+const seatOf = s => s.open ? [.38, .15, -.28] : [Math.min(.4, s.cab[7] * .56), s.cab[5] - 1.36, s.box ? s.cab[2] - .12 : (s.cab[1] + s.cab[2]) / 2 + .02];
 const carGeos = new Map();
 function carGeo(type) {
   if (carGeos.has(type)) return carGeos.get(type);
-  const s = CARS[type], P = new GB(), D = new GB(), w = 0xffffff, [za, zb, zc, zd, y0, y1, hw, hW] = s.cab, gl = 0x2b3d47, gl2 = 0x55707c;
+  const s = CARS[type], P = new GB(), D = new GB(), T = new GB(), w = 0xffffff, [za, zb, zc, zd, y0, y1, hw, hW] = s.cab;
   P.loft(s.lo, w, 0xf4f4f4);
   const n = s.lo.length - 1, F = s.lo[n], F1 = s.lo[n - 1], B = s.lo[0];
   if (s.open) {
@@ -175,12 +199,19 @@ function carGeo(type) {
   } else {
     const front = [[-hw, y0, zd], [hw, y0, zd], [hW, y1, zc], [-hW, y1, zc]], back = [[hw, y0, za], [-hw, y0, za], [-hW, y1, zb], [hW, y1, zb]];
     const right = [[hw, y0, zd], [hw, y0, za], [hW, y1, zb], [hW, y1, zc]], left = [[-hw, y0, za], [-hw, y0, zd], [-hW, y1, zc], [-hW, y1, zb]];
-    for (const q of [front, back, right, left]) P.quad(...q, w);
-    P.quad([-hW, y1, zc], [hW, y1, zc], [hW, y1, zb], [-hW, y1, zb], 0xf4f4f4);
-    const G = [gl, gl, gl2, gl2];
-    D.inset(front, .06, .08, .94, .9, G); D.inset(back, .1, s.box ? .4 : .15, .9, .86, G);
-    if (s.box) { D.inset(right, .1, .2, .3, .85, G); D.inset(left, .7, .2, .9, .85, G); }
-    else for (const [q, f] of [[right, 0], [left, 1]]) { const u = (a, b) => f ? [1 - b, 1 - a] : [a, b], a = u(.1, .47), b = u(.53, .88); D.inset(q, a[0], .1, a[1], .86, G); D.inset(q, b[0], .1, b[1], .86, G); }
+    // Each side is a frame around real openings: paint outside, dark trim inside, glass in the hole.
+    const pt = (q, u, v) => [0, 1, 2].map(i => lerp(lerp(q[0][i], q[1][i], u), lerp(q[3][i], q[2][i], u), v));
+    const frame = (q, wins) => {
+      const put = (u0, v0, u1, v1) => { if (u1 - u0 < .001 || v1 - v0 < .001) return; const a = pt(q, u0, v0), b = pt(q, u1, v0), c = pt(q, u1, v1), d = pt(q, u0, v1); P.quad(a, b, c, d, w); D.quad(b, a, d, c, 0x24211f); };
+      const v0 = wins[0][1], v1 = wins[0][3]; put(0, 0, 1, v0); put(0, v1, 1, 1); let u = 0; for (const n of wins) { put(u, v0, n[0], v1); T.quad(pt(q, n[0], v0), pt(q, n[2], v0), pt(q, n[2], v1), pt(q, n[0], v1), w); u = n[2]; } put(u, v0, 1, v1);
+    };
+    P.quad([-hW, y1, zc], [hW, y1, zc], [hW, y1, zb], [-hW, y1, zb], 0xf4f4f4); D.quad([-hW, y1 - .02, zb], [hW, y1 - .02, zb], [hW, y1 - .02, zc], [-hW, y1 - .02, zc], 0x3a3531);
+    frame(front, [[.06, .08, .94, .9]]); frame(back, s.box ? [[.1, .4, .9, .86]] : [[.1, .15, .9, .86]]);
+    if (s.box) { frame(right, [[.1, .2, .3, .85]]); frame(left, [[.7, .2, .9, .85]]); } else { frame(right, [[.1, .1, .47, .86], [.53, .1, .88, .86]]); frame(left, [[.12, .1, .47, .86], [.53, .1, .9, .86]]); }
+    D.quad([-hw, y0 + .03, zd], [hw, y0 + .03, zd], [hw, y0 + .03, za], [-hw, y0 + .03, za], 0x1c1917);
+    const [sx, sy, sz] = seatOf(s); for (const x of [-sx, sx]) { D.cbox(x, sy + .84, sz - .24, .42, .42, .09, 0x4a3a30); D.cbox(x, sy + 1.13, sz - .24, .17, .12, .06, 0x4a3a30); }
+    if (!s.box) for (const x of [-sx, sx]) D.cbox(x, y0 + .14, za + (zb - za) * .5 + .2, .44, .3, .09, 0x4a3a30);
+    D.cbox(0, y0 + .03, zd - .2, hw * 1.8, .06, .3, 0x26221f);
   }
   // Lamps, bumpers, plates
   const fq = [[-F[3], F[1], F[0]], [F[3], F[1], F[0]], [F[3], F[2], F[0]], [-F[3], F[2], F[0]]], bq = [[B[3], B[1], B[0]], [-B[3], B[1], B[0]], [-B[3], B[2], B[0]], [B[3], B[2], B[0]]];
@@ -195,7 +226,7 @@ function carGeo(type) {
     for (const x of [-1, 1]) { const X = x * (s.W / 2 + .012), y = s.lo[1][1] + .06, Y = s.lo[1][2] - .04, a = [X, y, -.95], b = [X, y, .95], c = [X, Y, .95], d = [X, Y, -.95]; if (x > 0) D.quad(b, a, d, c, 0xf2efe6); else D.quad(a, b, c, d, 0xf2efe6); }
     D.cbox(0, y1 + .05, (zb + zc) / 2, 1.1, .08, .3, 0x26262a); D.cbox(0, F[1] + .3, F[0] + .1, 1.2, .3, .1, 0x202024);
   }
-  const r = { paint: P.build(), detail: D.build() }; carGeos.set(type, r); return r;
+  const r = { paint: P.build(), detail: D.build(), glass: T.empty ? null : T.build() }; carGeos.set(type, r); return r;
 }
 const LIGHTBAR = [new THREE.MeshBasicMaterial({ color: 0xff2a20, fog: false }), new THREE.MeshBasicMaterial({ color: 0x2a6bff, fog: false })];
 const unitBox = new THREE.BoxGeometry(1, 1, 1);
@@ -203,7 +234,7 @@ const BURNT = retro(new THREE.MeshLambertMaterial({ color: 0x3a332e, vertexColor
 function makeCarMesh(type, color) {
   const s = CARS[type], g = carGeo(type), root = new THREE.Object3D(); root.rotation.order = 'YXZ';
   const body = new THREE.Object3D(); body.rotation.order = 'YXZ'; root.add(body);
-  const paint = new THREE.Mesh(g.paint, paintMat(color)), detail = new THREE.Mesh(g.detail, MAT.vc); body.add(paint, detail);
+  const paint = new THREE.Mesh(g.paint, paintMat(color)), detail = new THREE.Mesh(g.detail, MAT.vc); body.add(paint, detail); if (g.glass) { const t = new THREE.Mesh(g.glass, MAT.window); t.renderOrder = 2; body.add(t); }
   const wheels = [[1, 1], [-1, 1], [1, -1], [-1, -1]].map(([x, z]) => { const m = new THREE.Mesh(wheelGeo(s.r), MAT.vc); m.rotation.order = 'YXZ'; m.position.set(x * (s.W / 2 - .1), s.r, z * s.ax); root.add(m); return m; });
   let bar = null;
   if (s.cop) bar = [0, 1].map(i => { const m = new THREE.Mesh(unitBox, LIGHTBAR[i]); m.scale.set(.46, .14, .24); m.position.set(i ? .28 : -.28, s.cab[5] + .15, (s.cab[1] + s.cab[2]) / 2); body.add(m); return m; });
