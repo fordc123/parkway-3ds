@@ -20,11 +20,18 @@ Open `index.html` in a browser. There is no build step and no server.
 | Gas / brake | Pedals | W / S | RT / LT |
 | Run | RUN | Shift | X |
 | Jump / drift | JUMP / DRIFT | Space | A |
+| Hotwire | SPARK | Space | A |
 | Get in or out | GET IN / EXIT | F | Y |
 | Weapon | Tap its name | Q | RB |
 | Reload | Automatic | R | D-pad left |
 | Horn, radio | Buttons | H, R | L3, D-pad left |
 | Map and settings | Pause | Esc | Start |
+
+The red roadster by the pier is Ben's. Any other car has to be hotwired the
+first time: hit SPARK while the needle is on green.
+
+To lose the police, get out of sight. They search where they last saw you, then
+give up.
 
 ## Files
 

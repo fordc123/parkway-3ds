@@ -28,8 +28,8 @@ addEventListener('mousedown', e => { if (document.pointerLockElement && e.button
 
 function press(k) {
   if (G.mode !== 'play') return; TCH.held.add(k);
-  if (k === 'fire') INP.firePress = true; if (k === 'jump') INP.jump = true; if (k === 'use') INP.use = true;
-  if (k === 'swap' && !P.car) cycleWeapon(); if (k === 'radio') { if (P.car) AUDIO.nextStation(); else reloadGun(); }
+  if (k === 'fire') INP.firePress = true; if (k === 'jump') INP.jump = true; if (k === 'use') INP.use = true; if (k === 'spark') INP.spark = true;
+  if (k === 'swap' && !P.car) cycleWeapon(); if (k === 'radio') { if (P.wire) return; if (P.car) AUDIO.nextStation(); else reloadGun(); }
 }
 function release(k) { TCH.held.delete(k); }
 for (const b of document.querySelectorAll('[data-k]')) {
@@ -48,7 +48,7 @@ addEventListener('keydown', e => {
   if (/INPUT|SELECT/.test(e.target.tagName) && e.code !== 'Escape') return; if (e.repeat) { if (G.mode === 'play' && /Space|Arrow/.test(e.code)) e.preventDefault(); return; }
   KEY[e.code] = true; if (G.mode === 'play') {
     if (/Space|Arrow|Tab/.test(e.code)) e.preventDefault();
-    const m = { KeyF: 'use', KeyE: 'use', KeyQ: 'swap', KeyR: 'radio', Space: P.car ? null : 'jump' }[e.code]; if (m) { press(m); release(m); }
+    const m = { KeyF: 'use', KeyE: 'use', KeyQ: 'swap', KeyR: 'radio', Space: P.wire ? 'spark' : P.car ? null : 'jump' }[e.code]; if (m) { press(m); release(m); }
   }
   if (e.code === 'Escape' || e.code === 'KeyP' || e.code === 'KeyM') { if (G.mode === 'play') openPause(); else if (G.mode === 'pause') resume(); }
 });
@@ -64,7 +64,7 @@ function readInput() {
     const dz = v => Math.abs(v) < .16 ? 0 : v, b = i => pad.buttons[i] && pad.buttons[i].value > .2, edge = (i, fn) => { const v = b(i); if (v && !padWas[i]) fn(); padWas[i] = v; };
     if (dz(pad.axes[0]) || dz(pad.axes[1])) { x = dz(pad.axes[0]); y = -dz(pad.axes[1]); steer = x; } INP.lx += dz(pad.axes[2]) * .045; INP.ly += dz(pad.axes[3]) * .03;
     run = run || b(10) || b(2); if (P.car) { gas = Math.max(gas, pad.buttons[7].value); brake = Math.max(brake, pad.buttons[6].value); hand = hand || b(0) || b(5); horn = horn || b(10); }
-    edge(0, () => !P.car && press('jump')); edge(3, () => press('use')); edge(5, () => !P.car && press('swap')); edge(14, () => press('radio')); edge(9, () => G.mode === 'play' ? openPause() : G.mode === 'pause' && resume()); edge(7, () => { if (!P.car) INP.firePress = true; }); fire = fire || (!P.car && b(7)); TCH.held.delete('jump'); TCH.held.delete('use'); TCH.held.delete('swap'); TCH.held.delete('radio');
+    edge(0, () => press(P.wire ? 'spark' : P.car ? '' : 'jump')); edge(3, () => press('use')); edge(5, () => !P.car && press('swap')); edge(14, () => press('radio')); edge(9, () => G.mode === 'play' ? openPause() : G.mode === 'pause' && resume()); edge(7, () => { if (!P.car) INP.firePress = true; }); fire = fire || (!P.car && b(7)); TCH.held.delete('jump'); TCH.held.delete('spark'); TCH.held.delete(''); TCH.held.delete('use'); TCH.held.delete('swap'); TCH.held.delete('radio');
   }
   Object.assign(INP, { mx: x, my: y, run, gas, brake, hand, fire, horn, steer: clamp(steer, -1, 1) });
 }
@@ -108,19 +108,25 @@ const HUD = {}; const put = (id, v) => { if (HUD[id] !== v) { HUD[id] = v; $(id)
 let toastT = 0, zoneWas = '', hudT = 0;
 function toast(s) { $('toast').textContent = s; $('toast').classList.add('on'); toastT = 3.2; }
 function updateHud(dt) {
-  if (toastT > 0 && (toastT -= dt) <= 0) $('toast').classList.remove('on'); if (G.mode !== 'play') return; if ((hudT -= dt) > 0) return; hudT = .033;
+  if (toastT > 0 && (toastT -= dt) <= 0) $('toast').classList.remove('on'); if (G.mode !== 'play') return; updateWireHud(); if ((hudT -= dt) > 0) return; hudT = .033;
   drawMini(); const h = Math.floor(G.hour), m = Math.floor((G.hour % 1) * 60 / 5) * 5; put('clock', `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`); put('cash', '$' + G.cash.toLocaleString('en-US'));
   sty('hpbar', '--v', Math.round(P.hp) + '%'); cls('hpbar', 'low', P.hp < 30); const lv = heatLevel(); cls('heat', 'on', lv > 0); cls('heat', 'cool', lv > 0 && G.t - G.seen > 2); for (let i = 0; i < 5; i++) cls('h' + i, 'lit', i < lv);
   cls('hud', 'car', !!P.car); cls('hud', 'arrows', SET.steer === 'arrows'); const w = P.weapon; put('wname', WEAPONS[w].name); put('firebtn', w === 'fists' ? 'HIT' : 'FIRE'); put('wammo', w === 'fists' ? '' : P.reload > 0 ? 'loading' : `${P.mag[w]} / ${P.ammo[w] - P.mag[w]}`); cls('cross', 'on', !P.car && w !== 'fists');
-  if (P.car) { put('speed', String(Math.round(Math.abs(P.car.vf) * 3.6))); sty('cond', '--v', clamp(Math.round(P.car.hp), 0, 100) + '%'); } const near = !P.car && !P.enter && !G.over && nearestCar(3); const of = !P.car && G.offer && offerOf(G.offer); cls('usebtn', 'hide', !near && !of); put('usebtn', of ? 'BUY' : 'GET IN'); put('prompt', of ? `${TOUCH ? '' : 'F  '}${of.label}, $${of.cost}` : TOUCH || !near ? '' : 'F  Get in'); cls('hud', 'bust', G.bust > .3);
+  if (P.car) { put('speed', String(Math.round(Math.abs(P.car.vf) * 3.6))); sty('cond', '--v', clamp(Math.round(P.car.hp), 0, 100) + '%'); } const near = !P.car && !P.enter && !G.over && nearestCar(3); const of = !P.car && G.offer && offerOf(G.offer); cls('usebtn', 'hide', !near && !of); put('usebtn', of ? 'BUY' : near && !near.mine ? 'STEAL' : 'GET IN'); put('prompt', of ? `${TOUCH ? '' : 'F  '}${of.label}, $${of.cost}` : TOUCH || !near ? '' : near.mine ? 'F  Get in' : 'F  Steal it'); cls('hud', 'bust', G.bust > .3);
   const z = W.zoneName(P.x, P.z); if (z !== zoneWas) { zoneWas = z; $('zone').textContent = z; $('zone').classList.remove('on'); void $('zone').offsetWidth; $('zone').classList.add('on'); }
+}
+// Drawn every frame, so the needle is where the player thinks it is.
+function updateWireHud() {
+  const w = P.wire; cls('hud', 'wire', !!w); if (HUD.wired !== w) { HUD.wired = w; if (w) toastT = .01; } if (!w) return;
+  sty('wire', '--m', (w.m * 100).toFixed(1) + '%'); sty('wire', '--z', ((w.z - w.w / 2) * 100).toFixed(1) + '%'); sty('wire', '--w', (w.w * 100).toFixed(1) + '%'); cls('wire', 'ok', w.ok > 0); cls('wire', 'bad', w.bad > 0);
+  for (let i = 0; i < 3; i++) { cls('w' + i, 'gone', i >= w.need); cls('w' + i, 'lit', i < w.got); } put('wiretip', TOUCH ? 'Tap SPARK on green' : 'Press Space on green');
 }
 function stampOver(k) { $('stamp').textContent = k === 'booked' ? 'Booked' : 'Clocked out'; $('over').classList.add('on'); }
 function hideOver() { $('over').classList.remove('on'); }
 
 // ---------- menus ----------
 const show = (id, v) => { $(id).hidden = !v; };
-function startGame() { AUDIO.init(); G.mode = 'play'; show('menu', false); show('hud', true); CAM.pitch = .16; CAM.yaw = P.yaw = Math.PI; CAM.idle = 0; popT = 0; if (P.ammo.pistol > 0) setWeapon('pistol'); toast(TOUCH ? 'Left thumb moves. Drag the right side to look.' : 'WASD moves. Click to look around. F gets in cars.'); }
+function startGame() { AUDIO.init(); G.mode = 'play'; show('menu', false); show('hud', true); CAM.pitch = .16; CAM.yaw = P.yaw = Math.PI; CAM.idle = 0; popT = 0; if (P.ammo.pistol > 0) setWeapon('pistol'); toast(TOUCH ? 'Left thumb moves. Drag the right side to look. The red roadster is yours.' : 'WASD moves. Click to look around. F gets in cars. The red roadster is yours.'); }
 function openPause() { if (G.over) return; save(); $('toast').classList.remove('on'); G.mode = 'pause'; dropAll(); if (document.exitPointerLock) document.exitPointerLock(); drawBig(); $('sAvi').textContent = `${G.found.length} of ${AVI.length}`; $('sAir').textContent = G.bestAir ? G.bestAir.toFixed(1) + ' s' : 'None yet'; $('sCash').textContent = '$' + G.cash.toLocaleString('en-US'); show('hud', false); show('pause', true); }
 function resume() { G.mode = 'play'; show('pause', false); show('hud', true); dropAll(); AUDIO.init(); }
 $('play').addEventListener('click', startGame); $('resume').addEventListener('click', resume); $('pausebtn').addEventListener('click', openPause);
@@ -135,6 +141,6 @@ document.body.classList.toggle('touch', TOUCH);
 
 // ---------- go ----------
 resize();
-const show1 = spawnCar('roadster', P.x - .9, W.zs[W.NZ - 1] + 5.6, Math.PI / 2, { mode: 'parked', color: 0xb8332a }); P.last = show1;
+const show1 = spawnCar('roadster', P.x - .9, W.zs[W.NZ - 1] + 5.6, Math.PI / 2, { mode: 'parked', color: 0xb8332a }); show1.mine = true; P.last = show1;
 CAM.yaw = Math.PI; populate(0, true); requestAnimationFrame(t => { last = t; frame(t); });
 $('loading').remove(); $('play').disabled = false;

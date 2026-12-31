@@ -67,6 +67,17 @@ dt{font-weight:800}dd{margin:0}
 #stamp{font:900 clamp(60px,14vw,150px)/.9 var(--big);text-transform:uppercase;color:var(--red);border:.09em solid;padding:.06em .2em;transform:rotate(-8deg);background:#fff6ddd9;animation:st .22s ease-in}
 @keyframes st{from{transform:rotate(-8deg) scale(2.4);opacity:0}}
 
+/* Hotwiring */
+#wire{display:none;position:absolute;left:50%;bottom:92px;transform:translateX(-50%);width:min(300px,64vw);background:var(--ink);border:3px solid var(--card);padding:10px 12px 12px;text-shadow:none;color:var(--card);pointer-events:auto;touch-action:none}
+.wire #wire{display:block}#hud.wire~#toast{bottom:auto;top:9%}.wire #zone{visibility:hidden}#wire.bad{animation:sh .1s 3}@keyframes sh{50%{transform:translateX(calc(-50% + 5px))}}
+#wirehead{display:flex;justify-content:space-between;align-items:center;margin-bottom:9px;font:800 23px/1 var(--big)}
+#wirehead i{display:inline-block;width:26px;height:10px;margin-left:5px;background:#4b433a}#wirehead i.lit{background:#ffd23a}#wirehead i.gone{display:none}
+#wirebar{position:relative;height:34px;background:#4b433a;overflow:hidden}
+#wirebar::before{content:"";position:absolute;top:0;bottom:0;left:var(--z,30%);width:var(--w,36%);background:#3fa556;border:solid #b9f0a8;border-width:0 3px}
+#wirebar::after{content:"";position:absolute;top:0;bottom:0;left:var(--m,0%);width:6px;margin-left:-3px;background:#fff;box-shadow:0 0 0 2px #1c1916}
+#wire.ok #wirebar::before{background:#ffe07a}#wire.bad #wirebar{background:#8e2a20}
+#wiretip{margin-top:9px;font:600 18px/1 var(--big);color:#fff}
+
 /* Touch controls */
 .z{position:absolute;top:0;bottom:0}#stickzone{left:0;width:42%;top:34%}#lookzone{right:0;left:0}
 .touch #lookzone{left:42%}
@@ -79,6 +90,8 @@ dt{font-weight:800}dd{margin:0}
 .touch .hide,.touch .car .foot,.touch :not(.car)>.drive{display:none}
 .touch #hud.car .drive{display:grid}
 .touch #firebtn{width:88px;height:88px;background:#c8281ecc}
+.touch #sparkbtn{display:none;width:104px;height:104px;background:var(--card);color:var(--ink);border-color:var(--ink);font-size:18px}.touch .wire #sparkbtn{display:grid}.touch #sparkbtn.dn{background:#fff}
+.touch #hud.wire .drive:not([data-k=use]),.touch .wire #stick{display:none}
 .touch #usebtn{background:var(--card);color:var(--ink);border-color:var(--ink)}
 .touch .pedal{border-radius:10px;background:repeating-linear-gradient(#1c1916cc 0 9px,#3b352ecc 9px 13px)}
 .touch #gasbtn{width:78px;height:122px}.touch #brakebtn{width:92px;height:78px}
@@ -99,11 +112,11 @@ dt{font-weight:800}dd{margin:0}
 #stats{display:flex;gap:26px;margin:0 0 12px}#stats b{display:block;font:900 32px/1 var(--big)}
 @media(max-width:700px) and (orientation:portrait){
   #menu{align-items:flex-end;padding:0}#menu .card{width:100%;margin:auto 0 0;padding:18px 20px 0}.holes{margin:10px -20px 0;padding:8px 20px}h1{font-size:76px;margin-bottom:8px}#menu p{margin-bottom:12px}
-  #pcols{grid-template-columns:minmax(0,1fr)}#toast{bottom:40%}#mini{width:104px;height:104px}#stickzone{top:46%!important}.touch #stick{left:88px}
+  #pcols{grid-template-columns:minmax(0,1fr)}#toast{bottom:40%}#wire{bottom:auto;top:27%}#hud.wire~#toast{top:45%}#mini{width:104px;height:104px}#stickzone{top:46%!important}.touch #stick{left:88px}
   .touch .sq[data-k=radio]{--r:20px!important;--b:212px!important}.touch .sq[data-k=horn]{--r:92px!important;--b:192px!important}
   .touch .lr{width:70px}.touch .lr[data-k=right]{--l:98px!important}
 }
-@media(max-height:430px){h1{font-size:62px;margin-bottom:8px}#menu{padding-block:8px}#menu .card{padding-top:14px}#menu p{font-size:18px;margin-bottom:10px}.go{min-height:50px;font-size:25px}.holes{margin-top:6px;padding-block:6px}#mini{width:104px;height:104px}#toast{bottom:8%}}
+@media(max-height:430px){h1{font-size:62px;margin-bottom:8px}#menu{padding-block:8px}#menu .card{padding-top:14px}#menu p{font-size:18px;margin-bottom:10px}.go{min-height:50px;font-size:25px}.holes{margin-top:6px;padding-block:6px}#mini{width:104px;height:104px}#toast{bottom:8%}#wire{bottom:64px}}
 @media(prefers-reduced-motion:reduce){*{animation-duration:.01s!important;transition:none!important}#zone.on{animation-duration:3.4s!important}}
 </style>
 </head>
@@ -119,8 +132,8 @@ dt{font-weight:800}dd{margin:0}
     <div class="sub"><button id="help" aria-expanded="false" aria-controls="controls">Controls</button><button id="full">Full screen</button></div>
     <div id="controls" hidden>
       <dl><dt>Touch</dt><dd>Left thumb moves or steers. Drag the right side to look. Buttons do the rest.</dd>
-      <dt>Keys</dt><dd>WASD move and drive, mouse look, click attack, Shift run, Space jump or handbrake, F get in or out, Q weapon, R reload or radio, H horn, Esc map</dd>
-      <dt>Pad</dt><dd>Sticks and triggers, Y get in or out, A jump</dd></dl>
+      <dt>Keys</dt><dd>WASD move and drive, mouse look, click attack, Shift run, Space jump, handbrake or spark, F get in or out, Q weapon, R reload or radio, H horn, Esc map</dd>
+      <dt>Pad</dt><dd>Sticks and triggers, Y get in or out, A jump or spark</dd><dt>Cars</dt><dd>The red roadster is yours. Any other car has to be hotwired once: hit SPARK while the needle is on green.</dd></dl>
     </div>
     <div class="holes" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
   </div>
@@ -136,6 +149,8 @@ dt{font-weight:800}dd{margin:0}
     <button id="weapon" data-k="swap"><span id="wname"></span><span id="wammo"></span></button>
     <div id="dash"><div><span id="speed"></span> <small>km/h</small></div><div class="bar" id="cond" role="img" aria-label="Car condition"></div></div>
   </div>
+  <div id="wire" data-k="spark"><div id="wirehead"><span>Hotwire it</span><span><i id="w0"></i><i id="w1"></i><i id="w2"></i></span></div><div id="wirebar"></div><div id="wiretip"></div></div>
+  <button class="b" id="sparkbtn" data-k="spark" style="position:absolute;right:22px;bottom:26px">SPARK</button>
   <div id="cross"></div><div id="zone"></div><div id="prompt"></div>
   <div id="stick"><div id="nub"></div></div>
   <button class="b foot" id="firebtn" data-k="fire" style="--r:22px;--b:24px">HIT</button>

@@ -79,6 +79,7 @@ const AUDIO = (() => {
     cash: on(t => { tone(t, .08, 'square', 988, 988, .09); tone(t + .07, .2, 'square', 1319, 1319, .09); }),
     found: on(t => [659, 784, 988, 1319].forEach((f, i) => tone(t + i * .08, .25, 'square', f, f, .09))),
     pick: on(t => { hiss(t, .05, 'highpass', 2500, 3500, .25); hiss(t + .09, .05, 'highpass', 1800, 2500, .3); }),
+    spark: on((t, ok) => { hiss(t, .05, 'highpass', 5000, 3000, .3); if (ok) { tone(t, .05, 'square', 1500, 700, .07); for (let i = 0; i < 3; i++) tone(t + .08 + i * .09, .06, 'sawtooth', 75, 55, .16); } else tone(t, .12, 'square', 120, 70, .1); }),
     door: on(t => { hiss(t, .06, 'lowpass', 900, 300, .5); tone(t + .02, .09, 'sine', 110, 60, .5); }),
     spray: on(t => { for (let i = 0; i < 4; i++) hiss(t + i * .24, .2, 'highpass', 3000, 5000, .3); }),
     over: on(t => { [196, 185, 175, 131].forEach((f, i) => tone(t + i * .3, .6, 'triangle', f, f * .98, .35)); }),

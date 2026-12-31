@@ -85,6 +85,7 @@ function poseHuman(h, a, dt) {
     key = 'sit'; const w = (a.steer || 0) * 2.6; t.pos = [0, .43, 0]; t.torso = [-.16, -(a.steer || 0) * .12, (a.steer || 0) * .12]; t.head = [.12, -(a.steer || 0) * .8, -(a.steer || 0) * .1];
     legTo(t, 1, .13, .25, .62, -.35, .1); legTo(t, -1, -.11, .24 - (a.gas ? .012 : 0), .64, a.gas ? .02 : -.3, .05);
     for (const s of [1, -1]) { const g = (s > 0 ? .35 : Math.PI - .35) - w; armTo(t, s, [Math.cos(g) * .17, .27 + Math.sin(g) * .13, .43 + Math.sin(g) * .07], [s * .8, -1, 0]); }
+    if (a.wire) { key = 'wire'; const j = Math.sin(T * 13) * .015; t.torso = [.34, .08, 0]; t.head = [.42, 0, 0]; armTo(t, 1, [.1 + j, -.02, .4]); armTo(t, -1, [-.02 - j, -.02, .4]); }   // both hands under the dash
   } else if (a.ride) {   // passenger seat
     key = 'ride'; t.pos = [0, .43, 0]; t.torso = [-.14, .06, 0]; t.head = [.1, look, 0]; legTo(t, 1, .11, .25, .6, -.3, .1); legTo(t, -1, -.11, .25, .58, -.3, .1); armTo(t, 1, [.14, .02, .3]); armTo(t, -1, [-.14, .02, .28]);
   } else if (a.bench) {

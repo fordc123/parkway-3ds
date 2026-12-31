@@ -359,13 +359,15 @@ function collideCars() {
     const ha = a.s.W / 2, ax = Math.sin(a.yaw) * p - nx * ha, az = Math.cos(a.yaw) * p - nz * ha, bx = Math.sin(b.yaw) * q + nx * b.s.W / 2, bz = Math.cos(b.yaw) * q + nz * b.s.W / 2;
     const ux = a.vx + a.yawV * az - b.vx - b.yawV * bz, uz = a.vz - a.yawV * ax - b.vz + b.yawV * bx, un = ux * nx + uz * nz;
     if (un < 0) {
+      const wasA = -(a.vx * nx + a.vz * nz), wasB = b.vx * nx + b.vz * nz;
       const inv = (x, z) => 1 / ma + 1 / mb + arm(ax, az, x, z) ** 2 / (ma * inertia(a)) + arm(bx, bz, x, z) ** 2 / (mb * inertia(b));
       const J = -un * 1.16 / inv(nx, nz), tx = -nz, tz = nx, T = clamp(-(ux * tx + uz * tz) / inv(tx, tz), -J * .35, J * .35), X = nx * J + tx * T, Z = nz * J + tz * T;
       impulse(a, ax, az, X / ma, Z / ma); impulse(b, bx, bz, -X / mb, -Z / mb);
       if (rel > 3) {
-        crash(a, rel * mb / t * 1.3, b); crash(b, rel * ma / t * 1.3, a);
-        const me = a.driver === 'player' ? a : b.driver === 'player' ? b : null, o = me === a ? b : a;
-        if (me) { o.by = 'player'; if (o.driver === 'cop' && rel > 7) addHeat(.5); else if (o.driver === 'ai' && rel > 11) addHeat(.12); }
+        const me = a.driver === 'player' ? a : b.driver === 'player' ? b : null, o = me === a ? b : a, soft = c => c === me && o.driver === 'cop' ? .6 : 1;
+        const mine = me === a ? wasA > wasB : wasB > wasA;   // who drove into whom
+        crash(a, rel * mb / t * 1.3 * soft(a), b); crash(b, rel * ma / t * 1.3 * soft(b), a);
+        if (me) { o.by = 'player'; if (o.driver === 'cop' && rel > 7 && mine) addHeat(.5); else if (o.driver === 'ai' && rel > 11) addHeat(.12); }
       }
     }
   }
@@ -645,14 +647,14 @@ function poseRoot(p, dt) {
 // ---------- police ----------
 let copT = 0, heli = null;
 const heatLevel = () => Math.floor(G.heat);
-function addHeat(n) { const a = heatLevel(); G.heat = Math.min(5.9, G.heat + n * (G.heat >= 3 ? .55 : 1)); G.seen = G.t; if (heatLevel() > a) { AUDIO.radioChirp(); if (!a) toast('Somebody called it in.'); } }
+function addHeat(n) { const a = heatLevel(); G.heat = Math.min(5.9, G.heat + n * [.8, .7, .55, .4, .35, .35][a]); G.seen = G.t; if (heatLevel() > a) { AUDIO.radioChirp(); if (!a) toast('Somebody called it in.'); } }
 function clearHeat() { G.heat = 0; for (const c of cars) if (c.driver === 'cop') { c.driver = null; c.leave = true; } for (const p of [...peds]) if (p.kind === 'cop' && !p.dead) { p.kind = 'civ'; p.state = 'walk'; p.to = null; } if (heli) heli.leave = true; }
 function updatePolice(dt) {
   const lv = heatLevel(); copT -= dt; if (!lv) G.called = null; else if (G.called == null) { G.called = G.t; G.sought = false; }
   if (lv && !G.over) {
     const units = cars.filter(c => c.driver === 'cop' || (c.s.cop && c.crew && !c.dead)).length;
-    if (copT <= 0 && units < [0, 1, 2, 3, 4, 5][lv]) {
-      copT = 2.2; const shore = COAST.closest(P.x, P.z);
+    if (copT <= 0 && G.t - G.seen < 3 && units < [0, 1, 1, 2, 3, 4][lv]) {
+      copT = 5 - lv * .5; const shore = COAST.closest(P.x, P.z);
       for (let k = 0; k < 30; k++) {
         if (shore[0] < 60 && k % 2) { const side = pick([-1, 1]), s = shore[1] + side * rand(75, 150); if (s < 20 || s > COAST.len - 20) continue; const [x, z, yaw] = COAST.at(s, 2.6, -side), q = Math.sqrt(dist2(x, z, P.x, P.z)); if (q < 60 || q > 165 || (q < 110 && inView(x, z))) continue; spawnCar(lv >= 4 && Math.random() < .5 ? 'copsuv' : 'cop', x, z, yaw, { driver: 'cop' }); break; }
         const n = W.nearestNode(P.x + rand(-150, 150), P.z + rand(-150, 150)), d = pick(W.exits(...n)), [x, z] = laneOf(n[0], n[1], d, rand(12, segLen(n[0], n[1], d) - 14)), q = Math.sqrt(dist2(x, z, P.x, P.z));
@@ -663,16 +665,16 @@ function updatePolice(dt) {
     // A cruiser that has wedged itself somewhere out of sight is swapped for a fresh one.
     for (const c of [...cars]) if (c.driver === 'cop') { c.wedge = speedOf(c) < 1.2 && dist2(c.x, c.z, P.x, P.z) > 900 ? (c.wedge || 0) + dt : 0; if (c.wedge > 4 && !inView(c.x, c.z)) { removeCar(c); copT = Math.min(copT, .3); G.seen = Math.max(G.seen, G.t - 8); } }
     let seen = heli && !heli.leave;
-    if (!seen) for (const o of [...cars.filter(c => c.driver === 'cop'), ...peds.filter(p => p.kind === 'cop' && !p.dead)]) if (canSee(o.x, o.y + 1.4, o.z, 75)) { seen = true; break; }
-    // Nobody gives up before a unit has had a look round, or 40 seconds have gone by.
-    if (!G.sought) G.sought = G.t - G.called > 40 || cars.some(c => (c.driver === 'cop' || c.crew) && dist2(c.x, c.z, P.x, P.z) < 3000);
-    if (seen || !G.sought) G.seen = G.t; else if (G.t - G.seen > 14) { const a = heatLevel(); G.heat -= dt * .16; if (heatLevel() < a && heatLevel() < 1) { clearHeat(); toast('They lost interest. Shift over.'); } }
+    if (!seen) for (const o of [...cars.filter(c => c.driver === 'cop'), ...peds.filter(p => p.kind === 'cop' && !p.dead)]) if (canSee(o.x, o.y + 1.4, o.z, 45)) { seen = true; break; }
+    // Nobody gives up before a unit has had a look round, or 25 seconds have gone by.
+    if (!G.sought) G.sought = G.t - G.called > 25 || cars.some(c => (c.driver === 'cop' || c.crew) && dist2(c.x, c.z, P.x, P.z) < 3000);
+    if (seen || !G.sought) { G.seen = G.t; G.kx = P.x; G.kz = P.z; } else if (G.t - G.seen > 4) { const a = heatLevel(); G.heat -= dt * .3; if (heatLevel() < a && heatLevel() < 1) { clearHeat(); toast('They lost interest. Shift over.'); } }
   } else if (!lv && G.heat > 0) G.heat = Math.max(0, G.heat - dt * .03);
-  if (lv >= 4 && !heli && !G.over) { const m = makeHeli(); const a = rand(0, TAU); heli = { ...m, x: P.x + Math.sin(a) * 220, z: P.z + Math.cos(a) * 220, y: P.y + 50, yaw: 0, hp: 160, cd: 3, a, vx: 0, vz: 0 }; scene.add(m.root); }
+  if (lv >= 5 && !heli && !G.over) { const m = makeHeli(); const a = rand(0, TAU); heli = { ...m, x: P.x + Math.sin(a) * 220, z: P.z + Math.cos(a) * 220, y: P.y + 50, yaw: 0, hp: 160, cd: 3, a, vx: 0, vz: 0 }; scene.add(m.root); }
   if (heli) updateHeli(dt, lv);
   // Arrest: an officer beside Ben while he is standing still or stopped in a car.
-  const slow = P.car ? speedOf(P.car) < 1.6 : P.sp < 7.5, close = lv && !G.over && peds.some(p => p.kind === 'cop' && !p.dead && p.state !== 'down' && Math.abs(p.y - P.y) < 2 && dist2(p.x, p.z, P.x, P.z) < (P.car ? 9 : 2.6));
-  G.bust = close && slow ? G.bust + dt * (P.down > 0 ? 1.4 : 1) : Math.max(0, G.bust - dt * 1.5); if (G.bust > (P.car ? 2.4 : 1.5)) gameOver('booked');
+  const slow = P.car ? speedOf(P.car) < 1.6 : P.sp < 7.5, close = lv && !G.over && peds.some(p => p.kind === 'cop' && !p.dead && p.state !== 'down' && Math.abs(p.y - P.y) < 2 && dist2(p.x, p.z, P.x, P.z) < (P.car ? 6 : 2));
+  G.bust = close && slow ? G.bust + dt : Math.max(0, G.bust - dt * 1.5); if (G.bust > (P.car ? 4 : 2.8)) gameOver('booked');
 }
 function canSee(x, y, z, max) { const dx = P.x - x, dy = P.y + 1.2 - y, dz = P.z - z, d = Math.hypot(dx, dy, dz); return d < max && W.ray(x, y, z, dx / d, dy / d, dz / d, d) > d - 1.2; }
 function policeDrive(c, dt) {
@@ -680,19 +682,20 @@ function policeDrive(c, dt) {
   const d = Math.sqrt(dist2(c.x, c.z, P.x, P.z)), pv = P.car ? speedOf(P.car) : 0;
   if (d < 15 && pv < 3 && c.air === 0) {   // pull up and get out
     c.ctl = [c.vf > 1 ? -1 : 0, 0, true];
-    if (Math.abs(c.vf) < 2.5) { c.driver = null; c.crew = lv >= 3 ? 2 : 1; for (let k = 0; k < c.crew; k++) { openDoor(c, k ? -1 : 1, 1.6); const s = (k ? -1 : 1) * (c.s.W / 2 + .7), p = spawnPed(c.x + Math.cos(c.yaw) * s, c.z - Math.sin(c.yaw) * s, 'chase', 'cop'); p.car = c; } }
+    if (Math.abs(c.vf) < 2.5) { c.driver = null; c.crew = lv >= 4 ? 2 : 1; for (let k = 0; k < c.crew; k++) { openDoor(c, k ? -1 : 1, 1.6); const s = (k ? -1 : 1) * (c.s.W / 2 + .7), p = spawnPed(c.x + Math.cos(c.yaw) * s, c.z - Math.sin(c.yaw) * s, 'chase', 'cop'); p.car = c; } }
     return;
   }
   const direct = d < 42 && Math.abs(P.y - c.y) < 5 && W.ray(c.x, c.y + 1.2, c.z, (P.x - c.x) / d, 0, (P.z - c.z) / d, d) > d - 3;
-  if (direct) { c.nav = null; const lead = P.car ? clamp(d / 28, 0, .8) : 0; steerTo(c, P.x + (P.car ? P.car.vx * lead : 0), P.z + (P.car ? P.car.vz * lead : 0), P.car ? Math.max(12, pv + 9) : Math.min(24, 5 + d * .7), dt); }
+  if (direct) { c.nav = null; const lead = P.car ? clamp(d / 28, 0, .8) : 0; steerTo(c, P.x + (P.car ? P.car.vx * lead : 0), P.z + (P.car ? P.car.vz * lead : 0), P.car ? clamp(pv + (lv < 3 ? clamp((d - 11) * .4, -2, 4) : 4), 9, 16 + lv * 2.4) : Math.min(20, 5 + d * .6), dt); }   // tails Ben at low heat, only rams him higher up
   else {   // take the coast road if that is where Ben went
-    const p = COAST.closest(P.x, P.z), m = COAST.closest(c.x, c.z);
-    if (p[0] < 70 && W.townDist(P.x, P.z) > 14) {
-      if (m[0] < 16) { const dir = Math.sign(p[1] - m[1]) || 1, [x, z] = COAST.at(m[1] + dir * (12 + speedOf(c) * .7), 1.5, dir); c.nav = null; steerTo(c, x, z, 20 + lv * 2, dt); return; }
+    // Units only know where Ben was last seen. With nobody there, they cruise about looking.
+    const kx = G.kx ?? P.x, kz = G.kz ?? P.z, p = COAST.closest(kx, kz), m = COAST.closest(c.x, c.z); if (G.t - G.seen > 1 && (c.search || dist2(c.x, c.z, kx, kz) < 900)) { if (!c.search) c.nav = null; c.search = true; follow(c, null, 13, dt); return; } c.search = false;
+    if (p[0] < 70 && W.townDist(kx, kz) > 14) {
+      if (m[0] < 16) { const dir = Math.sign(p[1] - m[1]) || 1, [x, z] = COAST.at(m[1] + dir * (12 + speedOf(c) * .7), 1.5, dir); c.nav = null; steerTo(c, x, z, 16 + lv * 2, dt); return; }
       const e = COAST.ends[p[1] < COAST.len / 2 ? 0 : 1].n; if (dist2(c.x, c.z, W.xs[e[0]], W.zs[e[1]]) < 700) { const [x, z] = COAST.at(p[1] < COAST.len / 2 ? 26 : COAST.len - 26); steerTo(c, x, z, 14, dt); return; }
-      follow(c, e, 25 + lv * 2.5, dt); return;
+      follow(c, e, 16 + lv * 2, dt); return;
     }
-    follow(c, W.nearestNode(P.x, P.z), 25 + lv * 2.5, dt);
+    follow(c, W.nearestNode(kx, kz), 16 + lv * 2, dt);
   }
 }
 function copThink(p, d, dt, a) {
@@ -700,16 +703,16 @@ function copThink(p, d, dt, a) {
   if (!lv || G.over) { p.sp = 0; return null; }
   const c = p.car, far = P.car && speedOf(P.car) > 5 && d > 16 || d > 55;
   if (far) {   // back to the car, or give up the chase on foot
-    if (c && !c.gone && !c.dead && !c.driver && !c.sunk) { if (dist2(p.x, p.z, c.x, c.z) < 7) { c.driver = 'cop'; c.nav = null; for (const q of [...peds]) if (q.car === c && !q.dead) removePed(q); c.crew = 0; return null; } return [c.x, c.z, 5.8]; }
-    if (d > 90) { removePed(p); return null; } return [P.x, P.z, 5.4];
+    if (c && !c.gone && !c.dead && !c.driver && !c.sunk) { if (dist2(p.x, p.z, c.x, c.z) < 7) { c.driver = 'cop'; c.nav = null; for (const q of [...peds]) if (q.car === c && !q.dead) removePed(q); c.crew = 0; return null; } return [c.x, c.z, 5]; }
+    if (d > 65) { removePed(p); return null; } return [G.kx ?? P.x, G.kz ?? P.z, 4.8];
   }
-  const gun = lv >= 2 || (P.weapon !== 'fists' && G.t - P.shot < 6), see = d < 34 && canSee(p.x, p.y + 1.5, p.z, 34);
+  const gun = lv >= 3 || G.t - P.shot < 6, see = d < 26 && canSee(p.x, p.y + 1.5, p.z, 26);   // guns stay holstered below three stars unless Ben fires first
   if (gun && see && d > 3) {
     a.aim = true; a.pitch = Math.atan2(P.y - p.y, d); a.recoil = p.kick = Math.max(0, (p.kick || 0) - dt * 6); p.yaw += angDiff(p.yaw, Math.atan2(P.x - p.x, P.z - p.z)) * Math.min(1, 9 * dt);
-    if (p.cd <= 0) { const g = p.gun || 'pistol'; p.kick = 1; p.shots = (p.shots || 0) + 1; p.cd = (g === 'rifle' ? p.shots % 4 ? .13 : rand(1.2, 1.9) : g === 'shotgun' ? rand(1.4, 2) : rand(.7, 1.3)) / (1 + lv * .12); const hitP = clamp(.62 - d * .011 - (P.car ? .1 : P.sp * .035), .08, .7); copShot(p.x + Math.sin(p.yaw) * .7, p.y + 1.4, p.z + Math.cos(p.yaw) * .7, hitP, g === 'rifle' ? 4 : g === 'shotgun' ? clamp(20 - d * .7, 5, 18) : 5 + lv, g); }
+    if (p.cd <= 0) { const g = p.gun || 'pistol'; p.kick = 1; p.shots = (p.shots || 0) + 1; p.cd = (g === 'rifle' ? p.shots % 4 ? .13 : rand(1.8, 2.8) : g === 'shotgun' ? rand(2, 3) : rand(1.1, 1.9)) / (1 + lv * .05); const hitP = clamp(.46 - d * .011 - (P.car ? .1 : P.sp * .035), .05, .5); copShot(p.x + Math.sin(p.yaw) * .7, p.y + 1.4, p.z + Math.cos(p.yaw) * .7, hitP, g === 'rifle' ? 3 : g === 'shotgun' ? clamp(13 - d * .5, 3, 12) : 4 + lv * .5, g); }
     return d > 14 ? [P.x, P.z, 2.6] : null;
   }
-  return d > (P.car ? 2.2 : 1) ? [P.x, P.z, P.car ? 5.4 : 6.6] : null;
+  return d > (P.car ? 2.2 : 1) ? G.t - G.seen > 1.5 && d > 12 ? dist2(p.x, p.z, G.kx, G.kz) > 9 ? [G.kx, G.kz, 4] : null : [P.x, P.z, P.car ? 5 : 5.8] : null;
 }
 function copShot(x, y, z, chance, dmg, gun = 'pistol') {
   const hit = Math.random() < chance, s = hit ? .15 : 1.4, t = [P.x + rand(-s, s), P.y + 1.1 + rand(-s, s) * .5, P.z + rand(-s, s)];
@@ -717,12 +720,12 @@ function copShot(x, y, z, chance, dmg, gun = 'pistol') {
   if (hit) { if (P.car) { hurtCar(P.car, dmg * .8); if (Math.random() < .3) hurtPlayer(dmg * .5); } else { hurtPlayer(dmg); const l = Math.hypot(P.x - x, P.z - z) || 1; spray(P.x, P.y + 1.2, P.z, (P.x - x) / l, (P.z - z) / l, 7, 3.5); P.bleed = 5; if (SET.gore) wound(P.h, 'torso', rand(-.12, .12), rand(.1, .42), Math.random() < .5 ? .13 : -.13); } } else burst(3, ...t, 2, { c: 0xc9c3b8, s: .1, life: .3 });
 }
 function updateHeli(dt, lv) {
-  const h = heli; h.a += dt * .28; if (lv < 4 || G.over) h.leave = true;
+  const h = heli; h.a += dt * .28; if (lv < 5 || G.over) h.leave = true;
   const tx = h.leave ? h.x + (h.x - P.x) : P.x + Math.sin(h.a) * 24, tz = h.leave ? h.z + (h.z - P.z) : P.z + Math.cos(h.a) * 24, ty = h.leave ? h.y + 20 : Math.max(P.y, 0) + 30;
   if (h.hp <= 0) { h.y -= dt * (h.fall = (h.fall || 2) + dt * 14); h.yaw += dt * 5; if (Math.random() < .6) puff(h.x, h.y + 1, h.z, { c: pick([0x2a2522, 0xff8a2c]), s: 1, grow: 1.5, life: 1.2 }); if (h.y < W.ground(h.x, h.z, h.y) + .8) { explode(h.x, h.y, h.z, 'player'); scene.remove(h.root); heli = null; return; } }
   else { h.vx = damp(h.vx, clamp((tx - h.x) * .7, -32, 32), 1.6, dt); h.vz = damp(h.vz, clamp((tz - h.z) * .7, -32, 32), 1.6, dt); h.x += h.vx * dt; h.z += h.vz * dt; h.y = damp(h.y, ty, .8, dt); h.yaw += angDiff(h.yaw, Math.atan2(P.x - h.x, P.z - h.z)) * Math.min(1, 2 * dt); }
   h.root.position.set(h.x, h.y, h.z); h.root.rotation.set(clamp((h.vx * Math.sin(h.yaw) + h.vz * Math.cos(h.yaw)) * .014, -.3, .3), h.yaw, 0); h.rotor.rotation.y += dt * 24;
-  h.cd -= dt; if (h.cd <= 0 && !h.leave && h.hp > 0 && Math.hypot(h.x - P.x, h.z - P.z) < 55 && canSee(h.x, h.y, h.z, 80)) { h.n = (h.n || 0) + 1; h.cd = h.n % 6 ? .13 : 2.6; copShot(h.x, h.y, h.z, P.car ? .3 : clamp(.4 - P.sp * .04, .1, .4), 6); }
+  h.cd -= dt; if (h.cd <= 0 && !h.leave && h.hp > 0 && Math.hypot(h.x - P.x, h.z - P.z) < 55 && canSee(h.x, h.y, h.z, 80)) { h.n = (h.n || 0) + 1; h.cd = h.n % 6 ? .13 : 2.6; copShot(h.x, h.y, h.z, P.car ? .2 : clamp(.28 - P.sp * .03, .05, .28), 4); }
   if (h.leave && Math.hypot(h.x - P.x, h.z - P.z) > 240) { scene.remove(h.root); heli = null; }
 }
 function hurtHeli(d) { if (heli) { heli.hp -= d; if (heli.hp <= 0) addHeat(.8); } }
@@ -778,15 +781,28 @@ function nearestCar(max = 2.4) {
   let best = null, bd = max; for (const c of cars) { if (c.dead || c.sunk || Math.abs(c.y - P.y) > 1.6 || speedOf(c) > 9) continue; const dx = P.x - c.x, dz = P.z - c.z, fx = Math.sin(c.yaw), fz = Math.cos(c.yaw), f = Math.max(0, Math.abs(dx * fx + dz * fz) - c.s.L / 2), s = Math.max(0, Math.abs(-dx * fz + dz * fx) - c.s.W / 2), d = Math.hypot(f, s); if (d < bd) { bd = d; best = c; } } return best;
 }
 function enterCar(c) {
+  c.wires = c.driver ? 1 : 3;   // someone was driving: the dash is already warm
   if (c.driver === 'ai') { disturb(c); c.stun = 99; ejectDriver(c, true); addHeat(.35); } else if (c.driver === 'cop' || (c.s.cop && !c.slot?.own)) { addHeat(c.driver ? 1.2 : .8); if (c.driver) { const p = ejectDriver(c, false); p.kind = 'cop'; p.gun = 'pistol'; p.h.hand.add(new THREE.Mesh(WEAPON_GEO.pistol, MAT.vc)); } c.crew = 0; }
   c.driver = null; c.mode = 'free'; c.vx *= .3; c.vz *= .3; c.awake = true; { const side = (P.x - c.x) * Math.cos(c.yaw) - (P.z - c.z) * Math.sin(c.yaw) >= 0 ? 1 : -1; P.enter = { c, t: 0, side, from: [P.x, P.y, P.z], yaw: P.yaw }; if (held) held.visible = false; openDoor(c, side, 1.15); } AUDIO.door();
 }
-function sitIn(c) {
+// Getting a car that is not Ben's to start: a needle sweeps back and forth, spark it on green.
+function startWire(c) { P.wire = { c, need: c.wires || 3, got: 0, m: 0, dir: 1, z: .5, w: .36, ok: 0, bad: 0 }; }
+function updateWire(dt) {
+  const w = P.wire, c = w.c, seen = w.m;   // judge the tap by what was on screen, then move the needle
+  w.m += w.dir * dt / 1.5; if (w.m > 1) { w.m = 2 - w.m; w.dir = -1; } if (w.m < 0) { w.m = -w.m; w.dir = 1; } w.ok = Math.max(0, w.ok - dt); w.bad = Math.max(0, w.bad - dt);
+  if (!(INP.spark || INP.firePress || INP.jump) || w.ok > .1 || w.bad > .1) return;
+  if (Math.abs(seen - w.z) < w.w / 2 + .03) {
+    w.got++; w.ok = .3; AUDIO.spark(true); buzz(20); burst(5, c.x + Math.sin(c.yaw) * .5, c.y + 1, c.z + Math.cos(c.yaw) * .5, 2.5, { c: 0xffe07a, s: .07, life: .3 });
+    if (w.got >= w.need) { c.mine = true; P.wire = null; startUp(c); } else { let z; do z = rand(.22, .78); while (Math.abs(z - w.z) < .18); w.z = z; }
+  } else { w.bad = .3; w.w = Math.min(1.6, w.w + .1); AUDIO.spark(false); }   // each miss makes it more forgiving
+}
+function startUp(c) { toast(c.s.name); AUDIO.engineOn(c.type); AUDIO.radioOn(true); }
+function sitIn(c, wire) {
   P.enter = null; if (c.gone || c.dead || c.sunk) return; P.car = c; P.last = c; c.driver = 'player'; c.mode = 'free'; c.awake = true; P.vx = P.vz = P.vy = 0; P.down = 0; if (c.slot) { c.slot.used = G.t; c.slot.car = null; c.slot = null; }
-  if (held) held.visible = false; P.h.root.visible = true; toast(c.s.name); AUDIO.engineOn(c.type); AUDIO.radioOn(true);
+  if (held) held.visible = false; P.h.root.visible = true; if (wire && !c.mine) startWire(c); else startUp(c);
 }
 function exitCar(forced) {
-  const c = P.car; if (!c) return; const v = speedOf(c), s = c.s.W / 2 + .55, lx = Math.cos(c.yaw), lz = -Math.sin(c.yaw); P.car = null; if (c.driver === 'player') c.driver = null; c.ctl = [0, 0, false];
+  const c = P.car; if (!c) return; P.wire = null; const v = speedOf(c), s = c.s.W / 2 + .55, lx = Math.cos(c.yaw), lz = -Math.sin(c.yaw); P.car = null; if (c.driver === 'player') c.driver = null; c.ctl = [0, 0, false];
   const spots = [[1, s], [-1, s], [0, c.s.L / 2 + .7]].map(([k, d]) => k ? [c.x + lx * k * d, c.z + lz * k * d] : [c.x - Math.sin(c.yaw) * d, c.z - Math.cos(c.yaw) * d]);
   const ok = spots.find(([x, z]) => { let f = true; W.near(x, z, .35, b => { if (!b.r && c.y + .6 < W.topAt(b, clamp(x, b.x0, b.x1), clamp(z, b.z0, b.z1)) && c.y + 1.6 > b.y0 && x > b.x0 - .3 && x < b.x1 + .3 && z > b.z0 - .3 && z < b.z1 + .3) f = false; }); return f; }), roof = !ok; if (roof) { P.x = c.x; P.z = c.z; } else { P.x = ok[0]; P.z = ok[1]; } if (roof) P.y = c.y + c.s.H; else P.y = Math.max(c.y, W.ground(P.x, P.z, c.y + .5)); P.yaw = c.yaw; P.h.root.visible = true; if (held) held.visible = true; P.sp = 0; P.vy = 0;
   if (!forced && v < 2.5 && !roof) { const side = ok === spots[0] ? 1 : ok === spots[1] ? -1 : 0; if (side) { P.enter = { c, t: 0, side, out: true, from: [P.x, P.y, P.z], yaw: c.yaw - side * Math.PI / 2 + side * Math.PI }; if (held) held.visible = false; openDoor(c, side, .95); } }
@@ -804,7 +820,7 @@ function updateBenOnFoot(dt) {
     const face = c.yaw - e.side * Math.PI / 2; P.yaw = q < .5 ? e.yaw + angDiff(e.yaw, face) * step : face + angDiff(face, c.yaw) * smooth((q - .46) / .34); P.vx = P.vz = P.vy = 0;
     if (q > .55) a.sit = true; else if (q > .28) { a.reach = smooth((q - .28) / .1); a.side = e.side; a.speed = 0; a.crouch = smooth((q - .42) / .12) * .16; } else a.speed = Math.min(P.sp, 4);
     a.yaw = P.yaw; poseHuman(P.h, a, dt); poseRoot(P, dt); INP.use = false;
-    if (e.t >= 1) { if (out) { P.enter = null; P.sp = 0; if (held) held.visible = true; } else { P.h.key = 'seated'; sitIn(c); } } return;
+    if (e.t >= 1) { if (out) { P.enter = null; P.sp = 0; if (held) held.visible = true; } else { P.h.key = 'seated'; sitIn(c, true); } } return;
   }
   const deep = W.ground(P.x, P.z, P.y) < W.SEA - 1.35; P.swim = deep && P.y <= W.SEA - 1.1;
   if (P.down > 0) {
@@ -896,10 +912,10 @@ function updateRockets(dt) {
 }
 function updateBenInCar(dt) {
   const c = P.car; P.x = c.x; P.y = c.y; P.z = c.z; P.yaw = c.yaw; P.sp = speedOf(c); P.aimT = 0;
-  c.ctl = G.over ? [0, 0, true] : [INP.gas - INP.brake, INP.steer, INP.hand];
-  if (INP.horn) { AUDIO.horn(c.x, c.z, true); for (const p of peds) if (p.state === 'walk' && dist2(p.x, p.z, c.x, c.z) < 80 && Math.random() < dt * 5) { p.state = 'flee'; p.fear = 2; p.src = [c.x, c.z]; } }
+  if (P.wire) updateWire(dt); c.ctl = G.over || P.wire ? [0, 0, true] : [INP.gas - INP.brake, INP.steer, INP.hand];
+  if (INP.horn && !P.wire) { AUDIO.horn(c.x, c.z, true); for (const p of peds) if (p.state === 'walk' && dist2(p.x, p.z, c.x, c.z) < 80 && Math.random() < dt * 5) { p.state = 'flee'; p.fear = 2; p.src = [c.x, c.z]; } }
   if (INP.use && !G.over) { exitCar(); return; }
-  { const h = P.h.root, [ax, ay, az] = seatOf(c.s), lx = Math.cos(c.yaw), lz = -Math.sin(c.yaw), fx = Math.sin(c.yaw), fz = Math.cos(c.yaw); h.position.set(c.x + lx * ax + fx * az + Math.sin(c.roll) * 0, c.y + ay + c.heave - Math.sin(c.pitch) * -az, c.z + lz * ax + fz * az); h.rotation.set(-c.pitch, c.yaw, c.roll); poseHuman(P.h, { sit: true, steer: c.steer, gas: INP.gas > .2 }, dt); }
+  { const h = P.h.root, [ax, ay, az] = seatOf(c.s), lx = Math.cos(c.yaw), lz = -Math.sin(c.yaw), fx = Math.sin(c.yaw), fz = Math.cos(c.yaw); h.position.set(c.x + lx * ax + fx * az + Math.sin(c.roll) * 0, c.y + ay + c.heave - Math.sin(c.pitch) * -az, c.z + lz * ax + fz * az); h.rotation.set(-c.pitch, c.yaw, c.roll); poseHuman(P.h, { sit: true, steer: c.steer, gas: INP.gas > .2 && !P.wire, wire: !!P.wire }, dt); }
   for (const s of W.sprays) if (dist2(c.x, c.z, s.x, s.z) < 9 && P.sp < 3 && G.t - G.spray > 8) {
     G.spray = G.t; if (c.s.cop) { toast('The shop will not touch a patrol car.'); continue; } if (G.cash < 100) { toast('Respray is $100. Come back richer.'); continue; }
     G.cash -= 100; c.hp = 100; c.burn = 0; const n = pick(PAINT.filter(p => p !== c.color)); c.color = n; if (!c.s.taxi) c.m.paint.material = paintMat(n); clearHeat(); burst(30, c.x, c.y + 1, c.z, 3, { c: [n, 0xffffff], s: .5, grow: 1, life: 1.2 }); AUDIO.spray(); toast('Fixed, painted, forgotten. -$100'); save();
@@ -912,7 +928,7 @@ const marker = new THREE.Mesh((() => { const g = new GB(); g.tube([{ y: 0, rx: 2
 function endFare(msg) { if (FARE.ped && !FARE.ped.gone) { FARE.ped.state = 'walk'; FARE.ped.to = null; } if (msg) toast(msg); FARE.state = 'idle'; FARE.ped = null; FARE.t = 6; FARE.to = null; }
 function updateFare(dt) {
   const c = P.car; FARE.t -= dt;
-  if (!c || !c.s.taxi || heatLevel() || G.over) { if (FARE.state !== 'idle') endFare(FARE.state === 'ride' ? 'Your fare has reconsidered.' : null); marker.visible = false; return; }
+  if (!c || P.wire || !c.s.taxi || heatLevel() || G.over) { if (FARE.state !== 'idle') endFare(FARE.state === 'ride' ? 'Your fare has reconsidered.' : null); marker.visible = false; return; }
   if (FARE.state === 'idle' && FARE.t <= 0) { const l = peds.filter(p => p.state === 'walk' && p.kind === 'civ' && dist2(p.x, p.z, P.x, P.z) > 900 && dist2(p.x, p.z, P.x, P.z) < 110 * 110); if (l.length) { FARE.ped = pick(l); FARE.ped.state = 'hail'; FARE.state = 'hail'; toast('Someone wants a taxi. Follow the yellow marker.'); } else FARE.t = 2; }
   if (FARE.state === 'hail') {
     const p = FARE.ped; if (p.gone || p.state !== 'hail') { endFare(); return; } FARE.to = [p.x, p.z, p.y];
@@ -987,7 +1003,7 @@ function step(dt) {
   for (const c of [...cars]) if (!c.gone) updateCar(c, dt); collideCars();
   for (const p of [...peds]) if (!p.gone) updatePed(p, dt);
   updatePolice(dt); updateRockets(dt); updatePickups(dt); updateFare(dt); populate(dt);
-  INP.jump = INP.firePress = INP.use = false;
+  INP.jump = INP.firePress = INP.use = INP.spark = false;
 }
 function ambient(dt) {
   updateDebris(dt); updateParts(dt); updateDecals(); updateSky();
