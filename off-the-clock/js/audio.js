@@ -13,7 +13,7 @@ const AUDIO = (() => {
     const mk = type => { const o = ac.createOscillator(), g = ac.createGain(); o.type = type; g.gain.value = 0; o.connect(g); g.connect(sfx); o.start(); return { o, g }; };
     const f = ac.createBiquadFilter(), g = ac.createGain(), a = ac.createOscillator(), b = ac.createOscillator(); a.type = 'sawtooth'; b.type = 'square'; f.type = 'lowpass'; f.frequency.value = 400; g.gain.value = 0; a.connect(f); b.connect(f); f.connect(g); g.connect(sfx); a.start(); b.start(); eng = { a, b, f, g, on: false };
     const sk = ac.createBufferSource(), sf = ac.createBiquadFilter(), sg = ac.createGain(); sk.buffer = noise; sk.loop = true; sf.type = 'bandpass'; sf.frequency.value = 1500; sf.Q.value = 5; sg.gain.value = 0; sk.connect(sf); sf.connect(sg); sg.connect(sfx); sk.start(); eng.skid = sg;
-    const sea = ac.createBufferSource(), wf = ac.createBiquadFilter(), wg = ac.createGain(); sea.buffer = noise; sea.loop = true; wf.type = 'lowpass'; wf.frequency.value = 420; wg.gain.value = 0; sea.connect(wf); wf.connect(wg); wg.connect(sfx); sea.start(); eng.sea = wg;
+    const sea = ac.createBufferSource(), wf = ac.createBiquadFilter(), wg = ac.createGain(); sea.buffer = noise; sea.loop = true; wf.type = 'lowpass'; wf.frequency.value = 420; wg.gain.value = 0; sea.connect(wf); wf.connect(wg); wg.connect(sfx); sea.start(); eng.sea = wg; eng.jet = ac.createGain(); eng.jet.gain.value = 0; const jf = ac.createBiquadFilter(); jf.type = 'bandpass'; jf.frequency.value = 700; jf.Q.value = .6; sea.connect(jf); jf.connect(eng.jet); eng.jet.connect(sfx);
     siren = mk('triangle'); chop = mk('sawtooth'); chop.o.frequency.value = 24;
   }
   function volumes() { if (ac) { sfx.gain.value = SET.sfx; music.gain.value = radio ? SET.music * .55 : 0; } }
@@ -95,8 +95,8 @@ const AUDIO = (() => {
       else { set(eng.g.gain, 0); set(eng.skid.gain, 0); }
       let near = 1e9; if (run && heatLevel()) for (const o of cars) if (o.driver === 'cop' && o !== c) near = Math.min(near, dist2(o.x, o.z, P.x, P.z));
       set(siren.g.gain, near < 1e9 ? .12 * clamp(1 - Math.sqrt(near) / 150, 0, 1) : 0); set(siren.o.frequency, 760 + Math.sin(G.t * (near < 900 ? 9 : 2.6)) * 260, .02);
-      const h = heli && run ? clamp(1 - Math.hypot(heli.x - P.x, heli.y - P.y, heli.z - P.z) / 170, 0, 1) : 0; set(chop.g.gain, h * .3);
-      set(eng.sea.gain, run || G.mode === 'menu' ? .05 + .12 * clamp((P.z - W.zs[W.NZ - 1]) / 60, 0, 1) * (.7 + .3 * Math.sin(G.t * .6)) : 0, .3); music.gain.value = radio && run ? SET.music * .55 : 0; runRadio();
+      const h = heli && run ? clamp(1 - Math.hypot(heli.x - P.x, heli.y - P.y, heli.z - P.z) / 170, 0, 1) : 0, j = run && JET.on ? clamp(1 - Math.hypot(JET.x - P.x, JET.y - P.y, JET.z - P.z) / 520, 0, 1) : 0; set(chop.g.gain, h * .3); set(eng.jet.gain, j * j * .5 * JET.thrust);
+      set(eng.sea.gain, run || G.mode === 'menu' ? .015 + .15 * clamp(1 - W.shore(P.x, P.z) / 110, 0, 1) * (.7 + .3 * Math.sin(G.t * .6)) : 0, .3); music.gain.value = radio && run ? SET.music * .55 : 0; runRadio();
     },
   };
 })();

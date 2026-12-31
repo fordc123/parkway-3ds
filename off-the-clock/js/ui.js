@@ -71,19 +71,19 @@ function readInput() {
 
 // ---------- maps ----------
 const COL = { road: '#30343a', walk: '#a79f8f', grass: '#6f8f49', sand: '#dfc488', concrete: '#bdb5a3', plaza: '#c9ab88', dirt: '#a8855c', rock: '#8b8071' };
-const MS = 1, mapImg = document.createElement('canvas'); mapImg.width = (W.X1 - W.X0) * MS; mapImg.height = (W.Z1 - W.Z0) * MS;
+const MS = .6, mapImg = document.createElement('canvas'); mapImg.width = (W.X1 - W.X0) * MS; mapImg.height = (W.Z1 - W.Z0) * MS;
 {
   const g = mapImg.getContext('2d'), rect = (x0, z0, x1, z1) => g.fillRect(Math.floor((x0 - W.X0) * MS), Math.floor((z0 - W.Z0) * MS), Math.ceil((x1 - x0) * MS) + 1, Math.ceil((z1 - z0) * MS) + 1);
-  { const t = document.createElement('canvas'), w = t.width = mapImg.width >> 1, h = t.height = mapImg.height >> 1, q = t.getContext('2d'), im = q.createImageData(w, h), px = new Map(); for (const k in COL) px.set(k, rgb(parseInt(COL[k].slice(1), 16)).map(v => v * 255));
-    for (let b = 0; b < h; b++) for (let a = 0; a < w; a++) { const x = W.X0 + a * 2 + 1, z = W.Z0 + b * 2 + 1, y = W.terrain(x, z), c = y < W.SEA ? y < -3.5 ? [43, 116, 136] : [66, 150, 166] : px.get(W.surfaceAt(x, z)) || px.get('road'), l = y > 1 ? clamp(1 + (y - W.terrain(x + 4, z + 4)) * -.09, .78, 1.2) : 1, o = (b * w + a) * 4; im.data[o] = c[0] * l; im.data[o + 1] = c[1] * l; im.data[o + 2] = c[2] * l; im.data[o + 3] = 255; }
+  { const t = document.createElement('canvas'), w = t.width = mapImg.width >> 1, h = t.height = mapImg.height >> 1, U = 2 / MS, q = t.getContext('2d'), im = q.createImageData(w, h), px = new Map(); for (const k in COL) px.set(k, rgb(parseInt(COL[k].slice(1), 16)).map(v => v * 255));
+    for (let b = 0; b < h; b++) for (let a = 0; a < w; a++) { const x = W.X0 + (a + .5) * U, z = W.Z0 + (b + .5) * U, y = W.terrain(x, z), c = y < W.SEA ? y < -3.5 ? [43, 116, 136] : [66, 150, 166] : px.get(W.surfaceAt(x, z)) || px.get('road'), l = y > 1 ? clamp(1 + (y - W.terrain(x + 7, z + 7)) * -.06, .74, 1.24) : 1, o = (b * w + a) * 4; im.data[o] = c[0] * l; im.data[o + 1] = c[1] * l; im.data[o + 2] = c[2] * l; im.data[o + 3] = 255; }
     q.putImageData(im, 0, 0); g.imageSmoothingEnabled = false; g.drawImage(t, 0, 0, mapImg.width, mapImg.height); }
   g.fillStyle = '#7f7363'; for (const f of W.footprints) rect(...f);
-  g.fillStyle = '#9a7a56'; rect(W.wheel.x - 7, W.zs[W.NZ - 1] + 40, W.wheel.x + 7, W.wheel.z - 12); rect(W.wheel.x - 13, W.wheel.z - 13, W.wheel.x + 13, W.wheel.z + 9);
+  g.fillStyle = '#9a7a56'; rect(W.pierX - 7, W.zs[8] + 34, W.pierX + 7, W.wheel.z - 12); rect(W.wheel.x - 13, W.wheel.z - 13, W.wheel.x + 13, W.wheel.z + 9);
 }
 const mini = $('mini'), mg = mini.getContext('2d'); mini.width = mini.height = 132;
 const dot = (g, x, y, r, c) => { g.fillStyle = '#111'; g.fillRect(x - r - 1, y - r - 1, r * 2 + 2, r * 2 + 2); g.fillStyle = c; g.fillRect(x - r, y - r, r * 2, r * 2); };
 const letter = (g, x, y, s, bg, fg = '#fff', z = 13) => { dot(g, x, y, z / 2, bg); g.fillStyle = fg; g.font = `700 ${z - 3}px Arial,sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(s, x, y + 1); };
-const PLACES = () => [[W.places.clinic, 'C', '#0f7a6c'], [W.places.police, 'P', '#1e3a6b'], [W.places.guns, 'G', '#3f5230'], ...W.stores.map(s => [s, s.kind === 'mart' ? 'M' : 'D', s.kind === 'mart' ? '#1f7f86' : '#8a3a6a']), ...W.sprays.map(s => [s, 'R', '#d8431f'])];
+const PLACES = () => [...W.clinics.map(p => [p, 'C', '#0f7a6c']), ...W.stations.map(p => [p, 'P', '#1e3a6b']), ...W.doors.map(d => [d, d.kind === 'slots' ? '$' : 'N', d.kind === 'slots' ? '#8a6a12' : '#b02a6a']), [W.places.guns, 'G', '#3f5230'], ...W.stores.map(s => [s, s.kind === 'mart' ? 'M' : 'D', s.kind === 'mart' ? '#1f7f86' : '#8a3a6a']), ...W.sprays.map(s => [s, 'R', '#d8431f'])];
 function drawMini() {
   const S = 132, h = S / 2, k = P.car ? .72 : 1.05, th = CAM.yaw + Math.PI, c = Math.cos(th), s = Math.sin(th), g = mg; g.imageSmoothingEnabled = false; g.fillStyle = '#2b7488'; g.fillRect(0, 0, S, S);
   g.save(); g.translate(h, h); g.rotate(th); g.scale(k / MS, k / MS); g.drawImage(mapImg, -(P.x - W.X0) * MS, -(P.z - W.Z0) * MS); g.restore();
@@ -97,9 +97,12 @@ function drawMini() {
 }
 function drawBig() {
   const c = $('bigmap'), g = c.getContext('2d'); c.width = mapImg.width; c.height = mapImg.height; g.drawImage(mapImg, 0, 0); const at = (x, z) => [(x - W.X0) * MS, (z - W.Z0) * MS];
-  g.textAlign = 'center'; g.font = '800 40px "Saira Extra Condensed",sans-serif'; g.lineWidth = 6; g.strokeStyle = 'rgba(20,18,15,.75)'; g.fillStyle = '#fff';
-  const mid = (i, j) => at((W.xs[i] + W.xs[i + 1]) / 2, (W.zs[j] + W.zs[j + 1]) / 2); for (const [n, x, y] of [['The Rise', 1, 1, 0], ['Fennel Park', 1, 3, 50], ['Cannery Docks', 6, 3, 40], ['Lantern Row', 4, 2, 0], ['Sandbar', 5, 6, 40], ['The Works', 4, 0, 0], ['Old Quarter', 6, 5, 0]].map(q => [q[0], ...mid(q[1], q[2]).map((v, i) => i ? v : v + q[3])]).concat([['Mount Vesper', ...at(-430, -300)], ['Gull Cape', ...at(470, -325)], ['Lighthouse Point', ...at(-430, 440)], ['Westbay', ...at(-420, 120)], ['The Dunes', ...at(350, 270)]])) { g.strokeText(n, x, y); g.fillText(n, x, y); }
-  for (const [p, l, col] of PLACES()) letter(g, ...at(p.x, p.z), l, col, '#fff', 30); for (const p of pickups) if (WEAPONS[p.type] && p.fixed && !p.price) dot(g, ...at(p.x, p.z), 6, '#ff7a3c'); if (FARE.to) dot(g, ...at(FARE.to[0], FARE.to[1]), 9, '#ffd23a');
+  const name = (n, x, z, s) => { const p = at(x, z); g.font = `800 ${s}px "Saira Extra Condensed",sans-serif`; g.lineWidth = s / 6; g.strokeText(n, ...p); g.fillText(n, ...p); };
+  for (const [p, l, col] of PLACES()) if (l !== 'N') letter(g, ...at(p.x, p.z), l, col, '#fff', 25);
+  g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.strokeStyle = 'rgba(20,18,15,.8)'; g.fillStyle = '#fff';
+  for (const t of W.TOWNS) name(t.name, t.x, t.z0 - (t.big ? 46 : 40), t.big ? 78 : 62); g.fillStyle = '#ffe9b0';
+  for (const q of [['Mount Vesper', 40, -800], ['Lake Middel', W.LAKE.x, W.LAKE.z + 30], ['Lanter International', -700, 1112], ['The Basin', 1110, 690], ['Lantern Head', 1010, 905], ['Peat Hills', -290, 300], ['Dullard County', 640, 180], ['The Uplands', -300, -300], ['Long Beach', 260, 830], ['North Shore', 20, -1086]]) name(...q, 40);
+  for (const p of pickups) if (WEAPONS[p.type] && p.fixed && !p.price) dot(g, ...at(p.x, p.z), 6, '#ff7a3c'); if (FARE.to) dot(g, ...at(FARE.to[0], FARE.to[1]), 9, '#ffd23a');
   const [x, y] = at(P.x, P.z); g.save(); g.translate(x, y); g.rotate(Math.PI - P.yaw); g.fillStyle = '#c8281e'; g.strokeStyle = '#fff'; g.lineWidth = 5; g.beginPath(); g.moveTo(0, -22); g.lineTo(15, 18); g.lineTo(0, 9); g.lineTo(-15, 18); g.closePath(); g.stroke(); g.fill(); g.restore();
 }
 
@@ -141,6 +144,6 @@ document.body.classList.toggle('touch', TOUCH);
 
 // ---------- go ----------
 resize();
-const show1 = spawnCar('roadster', P.x - .9, W.zs[W.NZ - 1] + 5.6, Math.PI / 2, { mode: 'parked', color: 0xb8332a }); show1.mine = true; P.last = show1;
+const show1 = spawnCar('roadster', P.x - .9, START.road + 5.6, Math.PI / 2, { mode: 'parked', color: 0xb8332a }); show1.mine = true; P.last = show1;
 CAM.yaw = Math.PI; populate(0, true); requestAnimationFrame(t => { last = t; frame(t); });
 $('loading').remove(); $('play').disabled = false;

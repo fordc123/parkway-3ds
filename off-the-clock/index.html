@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Off the Clock</title>
-<meta name="claude:search" content="Off the Clock is an open-world driving and mayhem game with retro low-poly graphics, played in the browser with touch controls, keyboard or gamepad. You are Ben Raque, loose in the seaside town of Port Vesper with no missions and no story: take cars, hit ramps, drive a taxi, dodge the police and hunt for lost aviators. A 3D free roam sandbox with a chunky early console look.">
+<meta name="claude:search" content="Off the Clock is an open-world driving and mayhem game with retro low-poly graphics, played in the browser with touch controls, keyboard or gamepad. You are Ben Raque, loose in a whole state of six towns and cities with no missions and no story: take cars, hit ramps, drive a taxi, dodge the police and hunt for lost aviators. A 3D free roam sandbox with a chunky early console look.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Extra+Condensed:wght@600;800;900&family=Silkscreen&display=swap">
@@ -122,7 +122,7 @@ dt{font-weight:800}dd{margin:0}
 </head>
 <body>
 <canvas id="view" aria-label="Game view"></canvas>
-<div id="loading">Building Port Vesper&hellip;</div>
+<div id="loading">Building the state&hellip;</div>
 
 <main id="menu">
   <div class="card">
@@ -171,8 +171,8 @@ dt{font-weight:800}dd{margin:0}
 
 <section id="pause" hidden>
   <div id="pcols">
-    <div><canvas id="bigmap" aria-label="Map of Port Vesper"></canvas>
-      <div class="key"><span><b style="background:#c8281e"></b>Ben</span><span><b style="background:#d8431f">R</b>Respray, clears heat</span><span><b style="background:#0f7a6c">C</b>Clinic</span><span><b style="background:#1e3a6b">P</b>Police</span><span><b style="background:#3f5230">G</b>Guns</span><span><b style="background:#1f7f86">M</b>Pelican Mart</span><span><b style="background:#8a3a6a">D</b>Diner</span><span><b style="background:#ff7a3c"></b>Weapon</span></div></div>
+    <div><canvas id="bigmap" aria-label="Map of the state"></canvas>
+      <div class="key"><span><b style="background:#c8281e"></b>Ben</span><span><b style="background:#d8431f">R</b>Respray, clears heat</span><span><b style="background:#0f7a6c">C</b>Clinic</span><span><b style="background:#1e3a6b">P</b>Police</span><span><b style="background:#3f5230">G</b>Guns</span><span><b style="background:#1f7f86">M</b>Pelican Mart</span><span><b style="background:#8a6a12">$</b>Casino</span><span><b style="background:#8a3a6a">D</b>Diner</span><span><b style="background:#ff7a3c"></b>Weapon</span></div></div>
     <div><h2>On a break</h2>
       <div id="stats"><span><b id="sCash"></b>Cash</span><span><b id="sAvi"></b>Lost aviators</span><span><b id="sAir"></b>Best air</span></div>
       <button class="go" id="resume">Back to it</button>
@@ -194,6 +194,7 @@ dt{font-weight:800}dd{margin:0}
 <script src="js/audio.js"></script>
 <script src="js/game.js"></script>
 <script src="js/shops.js"></script>
+<script src="js/locals.js"></script>
 <script src="js/gore.js"></script>
 <script src="js/ui.js"></script>
 </body>

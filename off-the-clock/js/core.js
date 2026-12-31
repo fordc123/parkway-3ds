@@ -142,6 +142,14 @@ class GB {
     g.computeBoundingSphere();
     return g;
   }
+  // The same thing packed small, for scenery that never changes.
+  pack() {
+    const g = new THREE.BufferGeometry(), n = this.p.length / 3, N = new Int8Array(n * 4), C = new Uint8Array(n * 4);
+    for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) { N[i * 4 + k] = Math.round(this.n[i * 3 + k] * 127); C[i * 4 + k] = Math.round(this.c[i * 3 + k] * 255); }
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(this.u, 2));
+    g.setAttribute('normal', new THREE.Int8BufferAttribute(N, 4, true)); g.setAttribute('color', new THREE.Uint8BufferAttribute(C, 4, true));
+    g.computeBoundingSphere(); this.p = this.n = this.u = this.c = []; return g;
+  }
 }
 
 // ---------- materials ----------
@@ -260,6 +268,11 @@ const FACADES = {
     if (!l) { g.fillStyle = 'rgba(0,0,0,.1)'; for (let r = 0; r < 16; r += 3) g.fillRect(x, y + r, 16, 1); }
     if (x % 32 === 0) win(g, x + 4, y + 4, 8, 8, l, '#46606c', '#ffffff');
   }, .6),
+  board: facade('#d8d2c6', (g, x, y, l) => {   // the same house, planks over most of the windows
+    if (l) { if (x === 32 && y % 32 === 0) win(g, x + 4, y + 4, 8, 8, l); return; }
+    g.fillStyle = 'rgba(0,0,0,.14)'; for (let r = 0; r < 16; r += 3) g.fillRect(x, y + r, 16, 1); g.fillStyle = 'rgba(70,50,30,.22)'; g.fillRect(x + (y / 4) % 9, y + 5, 3, 11);
+    if (x % 32 === 0) { g.fillStyle = '#23262a'; g.fillRect(x + 4, y + 4, 8, 8); g.fillStyle = '#8f7350'; g.fillRect(x + 3, y + 5, 10, 2); g.fillRect(x + 3, y + 9, 10, 2); if (x) { g.fillStyle = '#7a6142'; g.fillRect(x + 6, y + 3, 2, 10); } }
+  }, .3),
 };
 const SHOP = (() => {
   const draw = (g, lit) => {
@@ -284,6 +297,26 @@ const signTex = canvasTex(256, 256, g => {
     g.fillStyle = g.strokeStyle; g.font = '900 17px "Arial Narrow",Arial,sans-serif'; g.fillText(s, x + 64, y + 17, 116);
   });
 });
+const signs2 = ['I WENT TO MIDDEL', 'FUDGE DEPOT', 'WAX PELICANS', 'T-SHIRTS 3 FOR 1', 'WORLD\'S LARGEST PELICAN', 'GHOST TOURS', 'HOTEL CENTRE', 'THE GRAND MIDDEL', 'REGULAR COFFEE', 'STEPPLERTON MUTUAL', 'JUST CHAIRS', 'SENSIBLE SHOES', 'NO QUESTIONS PAWN', 'SCRAP & SALVAGE', 'NET LOSS FISHING', 'ROPE, NO REASON'];
+const sign2Tex = canvasTex(256, 256, g => {
+  g.textAlign = 'center'; g.textBaseline = 'middle'; const bg = ['#e2463a', '#f1b81f', '#1f7f86', '#e59ab0', '#f6f1e4', '#5b3a8a', '#23365e', '#8c2f55', '#8a7a62', '#5d6a72', '#7a7466', '#6b6256', '#2a2c30', '#7a4a34', '#2f5d6b', '#4d5a38'];
+  signs2.forEach((s, i) => { const x = i % 2 * 128, y = (i >> 1) * 32, dark = i === 1 || i === 3 || i === 4; g.fillStyle = bg[i]; g.fillRect(x, y, 128, 32); g.strokeStyle = g.fillStyle = dark ? '#2a221c' : '#fff4d8'; g.strokeRect(x + 2.5, y + 2.5, 123, 27); g.font = '900 16px "Arial Narrow",Arial,sans-serif'; g.fillText(s, x + 64, y + 17, 116); });
+});
+// Harp City. All suggestion, no detail.
+const NEON = ['THE VELVET HARP', 'CLUB PLUCK', 'STRINGS ATTACHED', 'CLOUD NINE', 'SIN & TONIC', 'HEARTBREAKERS', 'LUCKY STRUM', 'AFTER DARK', 'THE BACK ROOM', 'OPEN TILL LATE', '18 AND OVER', 'ROOMS BY THE HOUR', 'LAST CALL', 'THE G STRING', 'NO TELL MOTEL', 'GOLDEN PICK CASINO'];
+const neonTex = canvasTex(512, 512, g => {
+  g.fillStyle = '#150f1a'; g.fillRect(0, 0, 512, 512); g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; const C = ['#ff3f8e', '#35d6e8', '#ffb13a', '#b35cff', '#ff5a4a', '#5affa0'];
+  const icon = (k, x, y) => { g.beginPath(); if (k === 0) { g.moveTo(x, y + 12); g.bezierCurveTo(x - 20, y - 2, x - 10, y - 16, x, y - 5); g.bezierCurveTo(x + 10, y - 16, x + 20, y - 2, x, y + 12); } else if (k === 1) { g.moveTo(x - 12, y - 12); g.lineTo(x + 12, y - 12); g.lineTo(x, y + 2); g.closePath(); g.moveTo(x, y + 2); g.lineTo(x, y + 13); g.moveTo(x - 7, y + 13); g.lineTo(x + 7, y + 13); } else { for (let i = 0; i < 11; i++) { const a = i / 10 * Math.PI * 2 - Math.PI / 2, r = i % 2 ? 5 : 13; g[i ? 'lineTo' : 'moveTo'](x + Math.cos(a) * r, y + Math.sin(a) * r); } } g.stroke(); };
+  NEON.forEach((s, i) => { const x = i % 2 * 256, y = (i >> 1) * 64, a = C[i % 6], b = C[(i + 2) % 6]; g.strokeStyle = b; g.lineWidth = 3; g.strokeRect(x + 6, y + 6, 244, 52); icon(i % 3, x + 32, y + 32); icon(i % 3, x + 224, y + 32); g.font = '900 30px "Arial Narrow",Arial,sans-serif'; g.lineWidth = 6; g.strokeStyle = a; g.globalAlpha = .45; g.strokeText(s, x + 128, y + 34, 150); g.globalAlpha = 1; g.fillStyle = '#fff2fa'; g.fillText(s, x + 128, y + 34, 150); });
+});
+const ROAD_SIGNS = [['STEPPLERTON', "It's fine"], ['HARP CITY', 'Keep it plucky'], ['OLD YORK', 'Mind the porch'], ['MIDDEL TOWN', 'You are here. So is everyone'], ['LANTER', 'Busiest airport in the state'], ['BLACKWASH', 'No lifeguard. No law']];
+const boardTex = canvasTex(256, 768, g => {
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  ROAD_SIGNS.forEach(([n, t], i) => {
+    g.fillStyle = ['#7a7466', '#5b2a5e', '#6d5a4a', '#1f7f86', '#a8322b', '#22313a'][i]; g.fillRect(0, i * 64, 256, 64); g.strokeStyle = g.fillStyle = '#fff4d8'; g.lineWidth = 3; g.strokeRect(4, i * 64 + 4, 248, 56); g.font = '900 28px "Arial Narrow",Arial,sans-serif'; g.fillText(n, 128, i * 64 + 26, 230); g.font = '700 14px Arial,sans-serif'; g.fillText(t, 128, i * 64 + 48, 230);
+    const y = (i + 6) * 64; g.fillStyle = '#1d6b45'; g.fillRect(0, y, 256, 64); g.strokeStyle = g.fillStyle = '#f4f8f2'; g.strokeRect(4, y + 4, 248, 56); g.font = '700 30px "Arial Narrow",Arial,sans-serif'; g.fillText(n, 142, y + 34, 190); g.beginPath(); g.moveTo(28, y + 16); g.lineTo(42, y + 34); g.lineTo(33, y + 34); g.lineTo(33, y + 48); g.lineTo(23, y + 48); g.lineTo(23, y + 34); g.lineTo(14, y + 34); g.fill();
+  });
+});
 const adTex = canvasTex(256, 256, g => {
   const ad = (y, bg, fg, a, b) => {
     g.fillStyle = bg; g.fillRect(0, y, 256, 64); g.fillStyle = fg; g.textAlign = 'center';
@@ -301,12 +334,14 @@ const MAT = {
   vc: lam({}), sway: lam({}), skin: lam({ skinning: true }), window: lam({ transparent: true, opacity: .34, depthWrite: false, vertexColors: false, color: 0x7fa3ae }),
   inside: retro(new THREE.MeshBasicMaterial({ vertexColors: true })),   // shop interiors: lit all day and all night
   corr: lam({ map: TEX.corr }), roof: lam({ map: TEX.roof }), wood: lam({ map: TEX.wood }),
+  sign2: lam({ map: sign2Tex, emissiveMap: sign2Tex, emissive: 0xffffff, emissiveIntensity: 0 }), board2: null,
   sign: lam({ map: signTex, emissiveMap: signTex, emissive: 0xffffff, emissiveIntensity: 0 }),
   ad: lam({ map: adTex, emissiveMap: adTex, emissive: 0xffffff, emissiveIntensity: 0 }),
   shop: lam({ map: SHOP.map, emissiveMap: SHOP.glow, emissive: 0xffffff, emissiveIntensity: 0 }),
 };
 for (const k of ['road', 'cross', 'asphalt', 'walk', 'grass', 'sand', 'concrete', 'plaza', 'dirt', 'rock']) MAT[k] = lam({ map: TEX[k] });
 for (const [k, t] of [['lane', 'road'], ['track', 'dirt']]) MAT[k] = lam({ map: TEX[t], polygonOffset: true, polygonOffsetFactor: k === 'lane' ? -5 : -3, polygonOffsetUnits: k === 'lane' ? -5 : -3 });
+MAT.indoor = retro(new THREE.MeshBasicMaterial({ vertexColors: true })); MAT.neon = retro(new THREE.MeshBasicMaterial({ map: neonTex }));
 for (const k in FACADES) MAT[k] = lam({ map: FACADES[k].map, emissiveMap: FACADES[k].glow, emissive: 0xffffff, emissiveIntensity: 0 });
 // Trees lean about in the breeze, each on its own beat.
 const BREEZE = { value: 0 };
@@ -319,4 +354,5 @@ const BREEZE = { value: 0 };
     #endif`); };
   MAT.sway.customProgramCacheKey = () => 'sway';
 }
-const GLOW_MATS = ['sign', 'ad', 'shop', ...Object.keys(FACADES)];
+MAT.boards = lam({ map: boardTex, emissiveMap: boardTex, emissive: 0xffffff, emissiveIntensity: 0 }); delete MAT.board2;
+const GLOW_MATS = ['sign2', 'boards', 'sign', 'ad', 'shop', ...Object.keys(FACADES)];
