@@ -42,17 +42,21 @@ class GB {
   constructor() { this.p = []; this.n = []; this.u = []; this.c = []; this.m = null; }
   get empty() { return !this.p.length; }
   at(x, y, z, ry = 0, rx = 0, rz = 0) {
+    if (GB.warp) this.f = GB.warp.fit(x, z, true);
     this.m = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz, 'YXZ')).setPosition(x, y, z);
     return this;
   }
-  reset() { this.m = null; return this; }
+  reset() { this.m = this.f = null; return this; }
   _x(a) {
     if (!this.m) return a;
     const e = this.m.elements, [x, y, z] = a;
     return [e[0] * x + e[4] * y + e[8] * z + e[12], e[1] * x + e[5] * y + e[9] * z + e[13], e[2] * x + e[6] * y + e[10] * z + e[14]];
   }
+  // While the state is being built its plan is bent into shape (see world.js). One shape is always moved as one piece.
+  _whole(x, z, draw) { this.f = GB.warp.fit(x, z) || GB.warp.loose; draw(); this.f = null; }
   tri(a, b, c, col, ua, ub, uc) {
     a = this._x(a); b = this._x(b); c = this._x(c);
+    if (GB.warp) { const w = GB.warp, f = this.f || w.fit((a[0] + b[0] + c[0]) / 3, (a[2] + b[2] + c[2]) / 3); a = w.move(f, a); b = w.move(f, b); c = w.move(f, c); }
     const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
     let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
     const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
@@ -64,6 +68,7 @@ class GB {
     });
   }
   quad(a, b, c, d, col, uv) {
+    if (GB.warp && !this.f) return this._whole((a[0] + b[0] + c[0] + d[0]) / 4, (a[2] + b[2] + c[2] + d[2]) / 4, () => this.quad(a, b, c, d, col, uv));
     const m = Array.isArray(col), [u0, v0, u1, v1] = uv || [0, 0, 1, 1];
     this.tri(a, b, c, m ? [col[0], col[1], col[2]] : col, [u0, v0], [u1, v0], [u1, v1]);
     this.tri(a, c, d, m ? [col[0], col[2], col[3]] : col, [u0, v0], [u1, v1], [u0, v1]);
@@ -78,6 +83,7 @@ class GB {
     this.quad(...r.map(p => p.map((v, i) => v + n[i] / l * off)), col);
   }
   box(x0, y0, z0, x1, y1, z1, col, opt = {}) {
+    if (GB.warp && !this.f) return this._whole((x0 + x1) / 2, (z0 + z1) / 2, () => this.box(x0, y0, z0, x1, y1, z1, col, opt));
     const uv = opt.uv, t = opt.top ?? col;
     const s = (w, h) => uv ? [0, 0, w / uv, h / uv] : undefined;
     const w = x1 - x0, h = y1 - y0, d = z1 - z0;
@@ -151,6 +157,8 @@ class GB {
     g.computeBoundingSphere(); this.p = this.n = this.u = this.c = []; return g;
   }
 }
+
+GB.warp = null;
 
 // ---------- materials ----------
 // Vertices snap to the low-res pixel grid, which gives the wobble of old fixed-point hardware.

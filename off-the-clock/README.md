@@ -54,7 +54,7 @@ give up.
 ## Files
 
 - `js/core.js`: maths, mesh builder, textures, materials
-- `js/world.js`: the state: land, roads, six towns, colliders
+- `js/world.js`: the state: land, roads, six towns, colliders. It is laid out on a straight plan and bent into shape as it is built: `W.xs`, `W.zs` and `W.edges` are on the plan, everything else is in the world, and `W.bend`, `W.back` and `W.settle` go between them
 - `js/models.js`: people, vehicles, weapons, props
 - `js/anim.js`: character animation, inverse kinematics, car doors
 - `js/game.js`: rendering, physics, crowds, traffic, police, combat

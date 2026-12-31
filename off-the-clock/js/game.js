@@ -89,7 +89,7 @@ function signalState(ax) { const t = (G.t + (ax ? 12 : 0)) % 24; return t < 9.5 
 
 const water = new THREE.Mesh(new THREE.PlaneGeometry(2400, 2400, 1, 1), new THREE.MeshLambertMaterial({ map: TEX.water, transparent: true, opacity: .9 }));
 water.rotation.x = -Math.PI / 2; water.position.y = W.SEA; TEX.water.repeat.set(200, 200); scene.add(water);
-const wheel = makeWheel(); wheel.root.position.set(W.wheel.x, 14, W.wheel.z); scene.add(wheel.root);
+const wheel = makeWheel(); wheel.root.position.set(W.wheel.x, 14, W.wheel.z); wheel.root.rotation.y = W.wheel.yaw; scene.add(wheel.root);
 
 const sky = new THREE.Mesh(new THREE.SphereGeometry(900, 16, 12), new THREE.ShaderMaterial({
   side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false,
@@ -326,12 +326,9 @@ function collideStatic(c) {
   for (const off of [r, -r, 0]) {
     const fx = Math.sin(c.yaw), fz = Math.cos(c.yaw), cx = c.x + fx * off, cz = c.z + fz * off, cy = c.y + Math.sin(c.pitch) * off;
     W.near(cx, cz, hw, b => {
-      const qx = b.r ? b.x : clamp(cx, b.x0, b.x1), qz = b.r ? b.z : clamp(cz, b.z0, b.z1), t = b.r ? b.top : W.topAt(b, qx, qz);
-      if (cy + .7 >= t || cy + 1.3 < b.y0) return;
-      let dx = cx - qx, dz = cz - qz, d = Math.hypot(dx, dz); const R = hw + (b.r || 0); if (d >= R) return;
-      if (b.prop && speedOf(c) > (b.prop.type === 'cone' ? .5 : 5)) { breakProp(b.prop, c); const k = (PROP_MASS[b.prop.type] ?? .05) / c.s.mass; c.vx *= 1 - k; c.vz *= 1 - k; c.yawV += clamp(off * (fz * (cx - qx) - fx * (cz - qz)) * k * .4, -.5, .5); if (k > .02) hurtCar(c, k * 22); return; }
-      if (d < 1e-4) { const e = [[cx - b.x0, -1, 0], [b.x1 - cx, 1, 0], [cz - b.z0, 0, -1], [b.z1 - cz, 0, 1]].sort((p, q) => p[0] - q[0])[0]; dx = e[1]; dz = e[2]; hit = Math.max(hit, pushCar(c, dx, dz, e[0] + R, off)); return; }
-      hit = Math.max(hit, pushCar(c, dx / d, dz / d, R - d, off));
+      const [d, nx, nz, t] = W.touch(b, cx, cz); if (d >= hw || cy + .7 >= t || cy + 1.3 < b.y0) return;
+      if (b.prop && speedOf(c) > (b.prop.type === 'cone' ? .5 : 5)) { breakProp(b.prop, c); const k = (PROP_MASS[b.prop.type] ?? .05) / c.s.mass; c.vx *= 1 - k; c.vz *= 1 - k; c.yawV += clamp(off * (fz * nx - fx * nz) * (d + b.r) * k * .4, -.5, .5); if (k > .02) hurtCar(c, k * 22); return; }
+      hit = Math.max(hit, pushCar(c, nx, nz, hw - d, off));
     });
   }
   // Quay walls and other ledges too tall to climb
@@ -410,17 +407,19 @@ function explode(x, y, z, by, skip) {
 }
 
 // ---------- traffic ----------
-const laneOf = (i, j, d, along, off = 2.6) => { const [dx, dz] = W.dirs[d]; return [W.xs[i] + dx * along - dz * off, W.zs[j] + dz * along + dx * off]; };
+// Streets are straight on the plan and bent in the world. Paths are worked out on the plan (planLane), then settled into place.
+const planLane = (i, j, d, along, off = 2.6) => { const [dx, dz] = W.dirs[d]; return [W.xs[i] + dx * along - dz * off, W.zs[j] + dz * along + dx * off]; };
+const laneOf = (i, j, d, along, off) => W.settle(...planLane(i, j, d, along, off), d * Math.PI / 2);
 const segLen = (i, j, d) => { const [dx, dz] = W.dirs[d]; return Math.abs(dx ? W.xs[i + dx] - W.xs[i] : W.zs[j + dz] - W.zs[j]); };
 // The curved shore roads. A car on one has path.road, and path.coast for which way it is going.
 const routeEnd = (i, j) => { for (const r of W.routes) for (const e of [0, 1]) if (r.ends[e].n[0] === i && r.ends[e].n[1] === j) return [r, e]; return null; };
-const routePath = (road, dir, s) => ({ road, coast: dir, s, end: road.len - 24 }), routeAt = (road, dir, s, off = 2.6) => road.at(dir > 0 ? 12 + s : road.len - 12 - s, off, dir);
-// Stretches of street near Ben, and a random spot on one of them: [node i, node j, direction, metres along, x, z, highway].
+const routePath = (road, dir, s) => ({ road, coast: dir, s, end: road.len - 24 }), routeAt = (road, dir, s, off = 2.6, how = 'at') => road[how](dir > 0 ? 12 + s : road.len - 12 - s, off, dir);
+// Stretches of street near Ben, and a random spot on one of them: [node i, node j, direction, metres along, x, z, highway, yaw].
 let handy = [], handyAt = null;
 function edgeSpot(reach) {
-  if (!handyAt || dist2(handyAt[0], handyAt[1], P.x, P.z) > 400) { handyAt = [P.x, P.z]; handy = W.edges.filter(e => Math.hypot(Math.max(0, e.x0 - P.x, P.x - e.x1), Math.max(0, e.z0 - P.z, P.z - e.z1)) < 215); }
-  if (!handy.length) return null; const e = pick(handy), [dx, dz] = W.dirs[e.d], len = segLen(e.i, e.j, e.d) - 24, mid = (P.x - W.xs[e.i]) * dx + (P.z - W.zs[e.j]) * dz - 12, lo = clamp(mid - reach, 0, len), hi = clamp(mid + reach, 0, len * (e.hwy ? 1 : .85)); if (hi - lo < 2) return null;
-  const s = rand(lo, hi), [x, z] = laneOf(e.i, e.j, e.d, 12 + s); return [e.i, e.j, e.d, s, x, z, e.hwy];
+  const [px, pz] = W.back(P.x, P.z); if (!handyAt || dist2(handyAt[0], handyAt[1], px, pz) > 400) { handyAt = [px, pz]; handy = W.edges.filter(e => Math.hypot(Math.max(0, e.x0 - px, px - e.x1), Math.max(0, e.z0 - pz, pz - e.z1)) < 235); }
+  if (!handy.length) return null; const e = pick(handy), [dx, dz] = W.dirs[e.d], len = segLen(e.i, e.j, e.d) - 24, mid = (px - W.xs[e.i]) * dx + (pz - W.zs[e.j]) * dz - 12, lo = clamp(mid - reach, 0, len), hi = clamp(mid + reach, 0, len * (e.hwy ? 1 : .85)); if (hi - lo < 2) return null;
+  const s = rand(lo, hi), [x, z, yaw] = laneOf(e.i, e.j, e.d, 12 + s); return [e.i, e.j, e.d, s, x, z, e.hwy, yaw];
 }
 function gapAhead(c, reach) {
   const fx = Math.sin(c.yaw), fz = Math.cos(c.yaw), hl = c.s.L / 2; let best = reach, who = null;
@@ -447,19 +446,19 @@ function trafficStep(c, dt) {
   // Pull in to the kerb for a siren.
   const siren = !p.turn && heatLevel() > 0 && cars.some(o => o.driver === 'cop' && dist2(o.x, o.z, c.x, c.z) < 1500 && (o.x - c.x) * o.vx + (o.z - c.z) * o.vz < 0); if (siren) vt = Math.min(vt, 3.5);
   p.shift = damp(p.shift || 0, siren ? -.9 : c.over ? 4.4 : 0, siren ? 3 : 1.6, dt);
-  c.v = c.v < vt ? Math.min(vt, c.v + 5 * dt) : Math.max(vt, c.v - 16 * dt); p.s += c.v * dt;
+  c.v = c.v < vt ? Math.min(vt, c.v + 5 * dt) : Math.max(vt, c.v - 16 * dt); p.s += c.v * dt / (c.stretch || 1);
   let x, z, yaw;
   if (p.coast && !p.turn) {
-    [x, z, yaw] = routeAt(p.road, p.coast, p.s, 2.6 - p.shift);
+    [x, z, yaw] = routeAt(p.road, p.coast, p.s, 2.6 - p.shift, 'plan');
     if (p.s >= p.end) {   // back onto the grid
-      const e = p.road.ends[p.coast > 0 ? 1 : 0], [bi, bj] = e.n, ex = W.exits(bi, bj), nd = pick(ex), dx = Math.sin(yaw), dz = Math.cos(yaw), A = [x, z], B = laneOf(bi, bj, nd, 12), [nx, nz] = W.dirs[nd], M = nx * dx + nz * dz > .9 ? [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2] : [W.xs[bi] - dz * 2.6 - nz * 2.6, W.zs[bj] + dx * 2.6 + nx * 2.6];
+      const e = p.road.ends[p.coast > 0 ? 1 : 0], [bi, bj] = e.n, ex = W.exits(bi, bj), nd = pick(ex), dx = Math.sin(yaw), dz = Math.cos(yaw), A = [x, z], B = planLane(bi, bj, nd, 12), [nx, nz] = W.dirs[nd], M = nx * dx + nz * dz > .9 ? [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2] : [W.xs[bi] - dz * 2.6 - nz * 2.6, W.zs[bj] + dx * 2.6 + nx * 2.6];
       c.path = { i: bi, j: bj, d: nd, turn: [A, M, B], s: 0, end: Math.hypot(M[0] - A[0], M[1] - A[1]) + Math.hypot(B[0] - M[0], B[1] - M[1]) };
     }
   } else if (!p.turn) {
-    [x, z] = laneOf(p.i, p.j, p.d, 12 + p.s, 2.6 - p.shift); const [dx, dz] = W.dirs[p.d]; yaw = Math.atan2(dx, dz);
+    [x, z] = planLane(p.i, p.j, p.d, 12 + p.s, 2.6 - p.shift); const [dx, dz] = W.dirs[p.d]; yaw = Math.atan2(dx, dz);
     if (p.s >= p.end) {
       const bi = p.i + dx, bj = p.j + dz, back = (p.d + 2) % 4, ex = W.exits(bi, bj).filter(d => d !== back), ce = routeEnd(bi, bj), out = ce && Math.random() < .45, nd = out ? ce[0].ends[ce[1]].d : ex.length ? pick(ex) : back;
-      const A = [x, z], B = laneOf(bi, bj, nd, 12), r1 = [-dz * 2.6, dx * 2.6], [nx, nz] = W.dirs[nd], r2 = [-nz * 2.6, nx * 2.6];
+      const A = [x, z], B = planLane(bi, bj, nd, 12), r1 = [-dz * 2.6, dx * 2.6], [nx, nz] = W.dirs[nd], r2 = [-nz * 2.6, nx * 2.6];
       const M = nd === p.d ? [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2] : [W.xs[bi] + r1[0] + r2[0], W.zs[bj] + r1[1] + r2[1]];
       c.path = { i: bi, j: bj, d: nd, out: out ? [ce[0], ce[1] ? -1 : 1] : null, turn: [A, M, B], s: 0, end: (Math.hypot(M[0] - A[0], M[1] - A[1]) + Math.hypot(B[0] - M[0], B[1] - M[1])) * (nd === p.d ? 1 : .86) };
     }
@@ -468,6 +467,7 @@ function trafficStep(c, dt) {
     x = q(0); z = q(1); yaw = Math.atan2(dq(0), dq(1));
     if (t >= 1) c.path = p.out ? routePath(...p.out, 0) : { i: p.i, j: p.j, d: p.d, s: 0, end: segLen(p.i, p.j, p.d) - 24 };
   }
+  [x, z, yaw, c.stretch] = W.settle(x, z, yaw);
   const dy = angDiff(c.yaw, yaw); c.steer = damp(c.steer, clamp(-dy * 3, -.5, .5), 6, dt); c.yaw += dy * Math.min(1, 9 * dt);
   c.vx = Math.sin(c.yaw) * c.v; c.vz = Math.cos(c.yaw) * c.v; c.x = x; c.z = z; c.vf = c.v; c.spin += c.v / c.s.r * dt;
 }
@@ -481,14 +481,18 @@ function steerTo(c, x, z, want, dt) {
   if (c.ctl[0] < 0 && c.vf < 2) c.ctl[0] = 0;
   if (Math.abs(c.vf) < 1.2 && want > 3) { c.stuck += dt; if (c.stuck > 1.1) { c.stuck = 0; c.rev = rand(.9, 1.5); } } else c.stuck = 0;
 }
+// A spot a little further along the street from corner f to corner t, keeping `off` metres right of the middle.
+function ahead(c, f, t, off, stop = 1e9) {
+  const ax = W.xs[f[0]], az = W.zs[f[1]], ex = W.xs[t[0]] - ax, ez = W.zs[t[1]] - az, l = Math.hypot(ex, ez) || 1, dx = ex / l, dz = ez / l, [x, z] = W.back(c.x, c.z), s = clamp((x - ax) * dx + (z - az) * dz + 13 + speedOf(c) * .65, 0, Math.min(l + 2, stop)); return W.bend(ax + dx * s - dz * off, az + dz * s + dx * off);
+}
 function follow(c, goal, want, dt) {   // drive the street grid towards a node, braking for the corners
   const after = (n, prev) => { const g = goal && W.nextStep(n[0], n[1], goal[0], goal[1]); if (g) return g; const ex = W.exits(...n).map(d => [n[0] + W.dirs[d][0], n[1] + W.dirs[d][1]]), on = ex.filter(e => !prev || e.join() !== prev.join()); return pick(on.length ? on : ex); };
   if (!c.nav) { const n = W.nearestNode(c.x, c.z); c.nav = { to: n, from: null, next: after(n) }; }
-  let n = c.nav, d = Math.sqrt(dist2(c.x, c.z, W.xs[n.to[0]], W.zs[n.to[1]]));
-  if (d < 12) { const to = goal ? after(n.to, n.from) : n.next; n = c.nav = { from: n.to, to, next: after(to, n.to) }; d = Math.sqrt(dist2(c.x, c.z, W.xs[to[0]], W.zs[to[1]])); }
-  const f = n.from, t = n.to, x = n.next; let ox = 0, oz = 0, v = want;
-  if (f) { const dx = Math.sign(t[0] - f[0]), dz = Math.sign(t[1] - f[1]); const o = c.driver === 'cop' && goal ? .5 : 2; ox = -dz * o; oz = dx * o; if (x[0] - t[0] !== dx || x[1] - t[1] !== dz) v = Math.min(want, Math.sqrt(100 + 11 * Math.max(0, d - 14))); }
-  steerTo(c, W.xs[t[0]] + ox, W.zs[t[1]] + oz, v, dt);
+  let n = c.nav, d = Math.sqrt(dist2(c.x, c.z, ...W.node(...n.to)));
+  if (d < 12) { const to = goal ? after(n.to, n.from) : n.next; n = c.nav = { from: n.to, to, next: after(to, n.to) }; d = Math.sqrt(dist2(c.x, c.z, ...W.node(...to))); }
+  const f = n.from, t = n.to, x = n.next; let spot = W.node(...t), v = want;
+  if (f) { const dx = Math.sign(t[0] - f[0]), dz = Math.sign(t[1] - f[1]); const o = c.driver === 'cop' && goal ? .5 : 2; spot = ahead(c, f, t, o); if (x[0] - t[0] !== dx || x[1] - t[1] !== dz) v = Math.min(want, Math.sqrt(100 + 11 * Math.max(0, d - 14))); }
+  steerTo(c, ...spot, v, dt);
 }
 function updateCar(c, dt) {
   if (c.sunk) { c.sunk -= dt; c.y -= dt * .7; c.vx *= .97; c.vz *= .97; c.x += c.vx * dt; c.z += c.vz * dt; if (Math.random() < .3) puff(c.x, W.SEA + .1, c.z, { c: 0xdff2f5, s: .3, life: .6, vy: 1 }); syncCar(c, dt); return; }
@@ -522,7 +526,7 @@ const slotRng = makeRng(99); W.parking.forEach(s => { s.on = slotRng() < s.p; s.
 let popT = 0;
 function populate(dt, first) {
   popT -= dt; if (popT > 0 && !first) return; popT = .25;
-  const px = P.x, pz = P.z;
+  const px = P.x, pz = P.z, [mx, mz] = W.back(px, pz), across = (x, z, m) => { const [a, b] = W.back(x, z); return Math.abs(a - mx) > m && Math.abs(b - mz) > m; };   // across: on neither of the streets Ben can see down
   for (const c of [...cars]) {
     if (c.driver === 'player') continue; const d = dist2(c.x, c.z, px, pz);
     if (d > (c.mode === 'traffic' && !c.path.coast && !W.isHwy(c.path.i, c.path.j, c.path.d) ? 165 * 165 : 230 * 230) || (d > 100 * 100 && !inView(c.x, c.z) && (c.mode === 'free' && !c.driver)) || (c.sunk && c.sunk < 0)) { if (c === P.last && d < 210 * 210 && !c.sunk) continue; removeCar(c); }
@@ -535,9 +539,9 @@ function populate(dt, first) {
     const c = spawnCar(pick(TRAFFIC_TYPES), x, z, yaw, { driver: 'ai', mode: 'traffic' }); c.path = q; c.v = 10; c.cruise = rand(9, 13); n++;
   }
   for (let k = 0; k < (first ? 160 : 6) && n < LIMITS.traffic; k++) {
-    const e = edgeSpot(210); if (!e) continue; const [i, j, d, s, x, z, hw] = e, len = segLen(i, j, d) - 24, q = Math.sqrt(dist2(x, z, px, pz));
+    const e = edgeSpot(210); if (!e) continue; const [i, j, d, s, x, z, hw, yaw] = e, len = segLen(i, j, d) - 24, q = Math.sqrt(dist2(x, z, px, pz));
     if (q > (hw ? 205 : 140) || q < (first ? 20 : 50) || (!first && q < (hw ? 150 : 100) && inView(x, z)) || cars.some(c => dist2(c.x, c.z, x, z) < (hw ? 700 : 100))) continue;
-    const c = spawnCar(pick(TRAFFIC_TYPES), x, z, Math.atan2(...W.dirs[d]), { driver: 'ai', mode: 'traffic' }); c.path = { i, j, d, s, end: len }; c.v = 8; c.cruise = rand(9, 13); n++;
+    const c = spawnCar(pick(TRAFFIC_TYPES), x, z, yaw, { driver: 'ai', mode: 'traffic' }); c.path = { i, j, d, s, end: len }; c.v = 8; c.cruise = rand(9, 13); n++;
   }
   let pk = cars.filter(c => c.slot).length;
   if (pk < LIMITS.parked) for (const s of W.parking) {
@@ -545,7 +549,7 @@ function populate(dt, first) {
     if (d > 105 * 105 || (!first && d < 85 * 85 && inView(s.x, s.z)) || cars.some(c => dist2(c.x, c.z, s.x, s.z) < 9)) continue;
     s.car = spawnCar(s.type, s.x, s.z, s.yaw, { mode: 'parked', color: CARS[s.type].cop ? undefined : s.color, slot: s }); if (++pk >= LIMITS.parked) break;
   }
-  for (const p of [...peds]) { const d = dist2(p.x, p.z, px, pz); if (d > 112 * 112 || (p.state === 'walk' && d > 50 * 50 && Math.abs(p.x - px) > 22 && Math.abs(p.z - pz) > 22 && !inView(p.x, p.z) && Math.random() < .02) || (p.dead && d > 45 * 45 && !inView(p.x, p.z))) removePed(p); }
+  for (const p of [...peds]) { const d = dist2(p.x, p.z, px, pz); if (d > 112 * 112 || (p.state === 'walk' && d > 50 * 50 && Math.random() < .02 && across(p.x, p.z, 22) && !inView(p.x, p.z)) || (p.dead && d > 45 * 45 && !inView(p.x, p.z))) removePed(p); }
   let m = peds.filter(p => p.kind === 'civ' && !p.spot && !p.post).length;
   let hg = peds.filter(p => p.spot).length;
   const local = HANGS.filter(h => !h.used && Math.abs(h.x - px) < 95 && Math.abs(h.z - pz) < 95);
@@ -554,9 +558,9 @@ function populate(dt, first) {
     h.used = true; for (const [i, w] of h.who.entries()) { const p = spawnPed(h.x + w[0], h.z + w[1], 'hang', 'civ', h.gang ? thug() : h.look && h.look()); p.yaw = w[2]; if (h.gang) { p.gang = [h.x + w[0], h.z + w[1], w[2]]; p.hp = 70; if (h.arm && i === 0) armThug(p, h.arm); } if (h.y != null) p.y = h.y; p.pose = h.pose; p.spot = h; p.h.prop = null; if (p.h.held) p.h.held.visible = false; p.lead = i === 0; hg++; }
   }
   for (let k = 0; k < (first ? 900 : 24) && m < LIMITS.peds * busy; k++) {
-    const c = randomCorner(); if (!c || !W.nodeTown(c[0], c[1])) continue; const e = pick(cornerExits(c)), a = cornerPos(c), b = cornerPos(e), t = Math.random(), x = lerp(a[0], b[0], t), z = lerp(a[1], b[1], t), q = Math.sqrt(dist2(x, z, px, pz));
+    const c = randomCorner(); if (!c || !W.nodeTown(c[0], c[1])) continue; const e = pick(cornerExits(c)), a = planCorner(c), b = planCorner(e), t = Math.random(), [x, z] = W.bend(lerp(a[0], b[0], t), lerp(a[1], b[1], t)), q = Math.sqrt(dist2(x, z, px, pz));
     if (q > 88 || q < (first ? 6 : 32) || (!first && q < 60 && inView(x, z))) continue;
-    if (Math.abs(x - px) > 13 && Math.abs(z - pz) > 13 && Math.random() < .72) continue;   // most of the crowd goes where it can be seen
+    if (across(x, z, 13) && Math.random() < .72) continue;   // most of the crowd goes where it can be seen
     const p = spawnPed(x, z, 'walk'); p.from = c; p.to = e; m++;
     if (Math.random() < .3) { const f = spawnPed(x + .7, z + .5, 'walk'); f.from = c; f.to = e; f.pal = p; f.pace = p.pace; m++; } else if (Math.random() < .09) { p.pace = rand(3.2, 4); p.h.prop = null; if (p.h.held) p.h.held.visible = false; }
   }
@@ -564,22 +568,22 @@ function populate(dt, first) {
 
 // ---------- pedestrians ----------
 const peds = [];
-const clearSpot = (x, z) => { let ok = true; W.near(x, z, 1.4, b => { if (!b.r) ok = false; }); return ok; };
+const clearSpot = (x, z) => { let ok = true; W.near(x, z, 1.4, b => { if (!b.r && W.touch(b, x, z)[0] < 1.4) ok = false; }); return ok; };
 // Places people settle: benches, beach towels, and corners where friends stop to talk.
 const HANGS = [];
 for (const b of W.props.bench) { const c = Math.cos(b.ry), s = Math.sin(b.ry), at = k => [c * k, -s * k, b.ry]; HANGS.push({ x: b.x, z: b.z, pose: 'bench', who: Math.sin(b.x) > .2 ? [at(-.45), at(.45)] : [at(.3)] }); }
 for (const u of W.props.umbrella) HANGS.push({ x: u.x + Math.cos(u.ry) * 1.1 + Math.sin(u.ry) * .05, z: u.z - Math.sin(u.ry) * 1.1 + Math.cos(u.ry) * .05, pose: 'lie', who: [[0, 0, u.ry]] });
 { const q = makeRng(5150), ring = (x, z, n, o) => { const a = q() * 6; HANGS.push({ x, z, ...o, pose: 'talk', who: Array.from({ length: n }, (_, k) => { const t = a + k / n * TAU; return [Math.sin(t) * .62, Math.cos(t) * .62, t + Math.PI]; }) }); };
-  for (let i = 0; i < W.NX; i++) for (let j = 0; j < W.NZ; j++) if (W.nodeTown(i, j)) for (const a of [-1, 1]) for (const b of [-1, 1]) if (q.chance({ york: .3, step: .3, harp: .75, middel: .6 }[W.nodeTown(i, j).id] || .45)) ring(W.xs[i] + a * q.range(9.4, 10.2), W.zs[j] + b * q.range(12, 24), q.int(2, 3), W.nodeTown(i, j).id === 'black' ? { gang: true, arm: q.chance(.3) ? 'pistol' : null } : null);
-  const zb = W.zs[8]; for (let k = 0; k < 12; k++) ring(W.pierX + q.range(-5, 5), zb + 40 + k * 9, 2, { y: .75 }); for (let k = 0; k < 26; k++) ring(q.range(W.xs[7], W.xs[11]), zb + q.range(12, 32), q.int(2, 4));   // the lake front
-  for (let k = 0; k < 12; k++) { const a = q() * 6, d = q.range(12, 26); ring((W.xs[8] + W.xs[9]) / 2 + Math.sin(a) * d, (W.zs[6] + W.zs[7]) / 2 + Math.cos(a) * d, q.int(2, 4)); }   // photographing the pelican
-  for (let k = 0; k < 10; k++) { const a = q() * 6; ring((W.xs[13] + W.xs[14]) / 2 + Math.sin(a) * q.range(11, 24), (W.zs[1] + W.zs[2]) / 2 + Math.cos(a) * q.range(11, 24), q.int(2, 3)); }
-  for (let k = 0; k < 12; k++) ring(q.range(-815, -565), 899 + q.range(-1.4, .6), q.int(1, 2));   // waiting for a taxi outside arrivals
+  for (let i = 0; i < W.NX; i++) for (let j = 0; j < W.NZ; j++) if (W.nodeTown(i, j)) for (const a of [-1, 1]) for (const b of [-1, 1]) if (q.chance({ york: .3, step: .3, harp: .75, middel: .6 }[W.nodeTown(i, j).id] || .45)) ring(...W.bend(W.xs[i] + a * q.range(9.4, 10.2), W.zs[j] + b * q.range(12, 24)), q.int(2, 3), W.nodeTown(i, j).id === 'black' ? { gang: true, arm: q.chance(.3) ? 'pistol' : null } : null);
+  const zb = W.zs[8]; for (let k = 0; k < 12; k++) ring(...W.bend(W.pierX + q.range(-5, 5), zb + 40 + k * 9), 2, { y: .75 }); for (let k = 0; k < 26; k++) ring(...W.bend(q.range(W.xs[7], W.xs[11]), zb + q.range(12, 32)), q.int(2, 4));   // the lake front
+  for (let k = 0; k < 12; k++) { const a = q() * 6, d = q.range(12, 26); ring(...W.bend((W.xs[8] + W.xs[9]) / 2 + Math.sin(a) * d, (W.zs[6] + W.zs[7]) / 2 + Math.cos(a) * d), q.int(2, 4)); }   // photographing the pelican
+  for (let k = 0; k < 10; k++) { const a = q() * 6; ring(...W.bend((W.xs[13] + W.xs[14]) / 2 + Math.sin(a) * q.range(11, 24), (W.zs[1] + W.zs[2]) / 2 + Math.cos(a) * q.range(11, 24)), q.int(2, 3)); }
+  for (let k = 0; k < 12; k++) ring(...W.bend(q.range(-815, -565), 899 + q.range(-1.4, .6)), q.int(1, 2));   // waiting for a taxi outside arrivals
   for (const d of W.doors) { const f = [Math.sin(d.yaw), Math.cos(d.yaw)], l = [f[1], -f[0]]; HANGS.push({ x: d.x, z: d.z, y: d.y, pose: 'fold', look: () => bouncer(), who: [[l[0] * 1.9 - f[0] * .5, l[1] * 1.9 - f[1] * .5, d.yaw], ...(q.chance(.5) ? [[-l[0] * 1.9 - f[0] * .5, -l[1] * 1.9 - f[1] * .5, d.yaw]] : [])] }); }
   W.decks.forEach((d, k) => { if (q.chance(.42)) ring(d.x, d.z, q.int(1, 2), { y: d.y, gang: true, arm: q.chance(.28) ? pick(['pistol', 'shotgun']) : null }); });
-  for (const s of W.decks.slice(0, 40)) if (q.chance(.2)) ring(s.x, s.z + (Math.cos(s.yaw) > 0 ? 3 : -3), 2, { y: s.y, gang: true, arm: null });
-  for (const b of [[12, 9], [13, 10], [12, 11], [14, 11], [13, 12]]) for (let k = 0; k < 2; k++) { const x = (W.xs[b[0]] + W.xs[b[0] + 1]) / 2 + q.range(-20, 20), z = (W.zs[b[1]] + W.zs[b[1] + 1]) / 2 + q.range(-20, 20); if (clearSpot(x, z)) ring(x, z, q.int(2, 4), { gang: true, arm: q.chance(.4) ? 'pistol' : null }); } }
-const cornerPos = c => [W.xs[c[0]] + c[2] * 9.2, W.zs[c[1]] + c[3] * 9.2];
+  for (const s of W.decks.slice(0, 40)) if (q.chance(.2)) ring(s.x + Math.sin(s.yaw) * 3, s.z + Math.cos(s.yaw) * 3, 2, { y: s.y, gang: true, arm: null });
+  for (const b of [[12, 9], [13, 10], [12, 11], [14, 11], [13, 12]]) for (let k = 0; k < 2; k++) { const [x, z] = W.bend((W.xs[b[0]] + W.xs[b[0] + 1]) / 2 + q.range(-20, 20), (W.zs[b[1]] + W.zs[b[1] + 1]) / 2 + q.range(-20, 20)); if (clearSpot(x, z)) ring(x, z, q.int(2, 4), { gang: true, arm: q.chance(.4) ? 'pistol' : null }); } }
+const planCorner = c => [W.xs[c[0]] + c[2] * 9.2, W.zs[c[1]] + c[3] * 9.2], cornerPos = c => W.bend(...planCorner(c));
 function cornerExits([i, j, a, b]) {
   const o = [[i, j, -a, b], [i, j, a, -b]], jj = j + b, ii = i + a;
   if (b > 0 ? W.V[i][j] && !W.HWV[i][j] : j > 0 && W.V[i][j - 1] && !W.HWV[i][j - 1]) o.push([i, jj, a, -b], [i, jj, a, -b]);
@@ -608,11 +612,8 @@ function hitPed(p, dmg, vx, vz, by, heavy, i = {}) {
 }
 function pushOut(o, r) {   // circle against walls and posts
   W.near(o.x, o.z, r, b => {
-    if (b.r) { const dx = o.x - b.x, dz = o.z - b.z, d = Math.hypot(dx, dz), R = r + b.r * .8; if (d < R && d > 1e-4 && o.y < b.top && o.y > b.y0) { o.x += dx / d * (R - d); o.z += dz / d * (R - d); } return; }
-    const qx = clamp(o.x, b.x0, b.x1), qz = clamp(o.z, b.z0, b.z1); if (o.y + .55 >= W.topAt(b, qx, qz) || o.y + 1.8 < b.y0) return;
-    const dx = o.x - qx, dz = o.z - qz, d = Math.hypot(dx, dz); if (d >= r) return;
-    if (d > 1e-4) { o.x += dx / d * (r - d); o.z += dz / d * (r - d); }
-    else { const e = [[o.x - b.x0, -1, 0], [b.x1 - o.x, 1, 0], [o.z - b.z0, 0, -1], [b.z1 - o.z, 0, 1]].sort((p, q) => p[0] - q[0])[0]; o.x += e[1] * (e[0] + r); o.z += e[2] * (e[0] + r); }
+    let [d, nx, nz, t] = W.touch(b, o.x, o.z); if (b.r) d += b.r * .2; if (d >= r || (b.r ? o.y >= t || o.y <= b.y0 : o.y + .55 >= t || o.y + 1.8 < b.y0)) return;
+    o.x += nx * (r - d); o.z += nz * (r - d);
   });
 }
 function pedCarHits(p, dt) {
@@ -648,6 +649,7 @@ function updatePed(p, dt) {
     if (p.pause > 0) { p.pause -= dt; want = 0; } else if (Math.random() < dt * .02) p.pause = rand(2, 6);
     if (!want) a.look = Math.sin(G.t * .6 + p.h.seed * 5) * .7; if (pd < 7) a.look = clamp(angDiff(p.yaw, Math.atan2(P.x - p.x, P.z - p.z)), -1.1, 1.1) * (Math.abs(angDiff(p.yaw, Math.atan2(P.x - p.x, P.z - p.z))) < 1.7 ? 1 : 0);
     if (!p.pal && dist2(p.x, p.z, tx, tz) < 1) { const prev = p.from, ex = cornerExits(p.to).filter(e => !prev || e.join() !== prev.join()); p.from = p.to; p.to = pick(ex); }
+    else if (!p.pal && want && dist2(p.x, p.z, tx, tz) > 90) { const [x, z] = W.back(p.x, p.z), [a, b] = planCorner(p.to), l = Math.hypot(a - x, b - z); [tx, tz] = W.bend(x + (a - x) / l * 6, z + (b - z) / l * 6); }   // round the bend of the street, not across it
     if (P.car && speedOf(P.car) > 9 && pd < 13) { const c = P.car, f = (p.x - c.x) * Math.sin(c.yaw) + (p.z - c.z) * Math.cos(c.yaw); if (f > 0 && Math.abs(-(p.x - c.x) * Math.cos(c.yaw) + (p.z - c.z) * Math.sin(c.yaw)) < 3) { p.state = 'flee'; p.fear = 3; p.src = [c.x, c.z]; } }
   } else if (p.state === 'flee') {
     p.fear -= dt; const s = p.src || [P.x, P.z], d = Math.hypot(p.x - s[0], p.z - s[1]) || 1; p.veer = p.veer ?? rand(-.7, .7); const an = Math.atan2(p.x - s[0], p.z - s[1]) + p.veer;
@@ -702,9 +704,9 @@ function updatePolice(dt) {
       copT = 5 - lv * .5; const shore = W.nearRoute(P.x, P.z), road = shore[3];
       for (let k = 0; k < 30; k++) {
         if (shore[0] < 60 && k % 2 && !shopAlarm()) { const side = pick([-1, 1]), s = shore[1] + side * rand(75, 150); if (s < 20 || s > road.len - 20) continue; const [x, z, yaw] = road.at(s, 2.6, -side), q = Math.sqrt(dist2(x, z, P.x, P.z)); if (q < 60 || q > 165 || (q < 110 && inView(x, z))) continue; spawnCar(lv >= 4 && Math.random() < .5 ? 'copsuv' : 'cop', x, z, yaw, { driver: 'cop' }); break; }
-        const e = edgeSpot(165); if (!e) continue; const n = [e[0], e[1]], d = e[2], x = e[4], z = e[5], q = Math.sqrt(dist2(x, z, P.x, P.z));
-        if (q < 65 || q > 165 || (q < 120 && inView(x, z)) || (k < 22 && W.dirs[d][0] * (P.x - x) + W.dirs[d][1] * (P.z - z) < q * .3) || cars.some(c => dist2(c.x, c.z, x, z) < 60)) continue;
-        const u = spawnCar(lv >= 4 && Math.random() < .5 ? 'copsuv' : 'cop', x, z, Math.atan2(...W.dirs[d]), { driver: 'cop' }), to = [n[0] + W.dirs[d][0], n[1] + W.dirs[d][1]], g = W.nearestNode(P.x, P.z); u.nav = { from: n, to, next: W.nextStep(...to, ...g) || to }; break;
+        const e = edgeSpot(165); if (!e) continue; const n = [e[0], e[1]], d = e[2], x = e[4], z = e[5], yaw = e[7], q = Math.sqrt(dist2(x, z, P.x, P.z));
+        if (q < 65 || q > 165 || (q < 120 && inView(x, z)) || (k < 22 && Math.sin(yaw) * (P.x - x) + Math.cos(yaw) * (P.z - z) < q * .3) || cars.some(c => dist2(c.x, c.z, x, z) < 60)) continue;
+        const u = spawnCar(lv >= 4 && Math.random() < .5 ? 'copsuv' : 'cop', x, z, yaw, { driver: 'cop' }), to = [n[0] + W.dirs[d][0], n[1] + W.dirs[d][1]], g = W.nearestNode(P.x, P.z); u.nav = { from: n, to, next: W.nextStep(...to, ...g) || to }; break;
       }
     }
     // A cruiser that has wedged itself somewhere out of sight is swapped for a fresh one.
@@ -732,8 +734,11 @@ function policeDrive(c, dt) {
   // An alarm brings them to the kerb outside. The street sees more than the shelves do.
   const shop = shopAlarm(), k = shop && W.townDist(c.x, c.z) < 14 ? shop.kerb : openRoad(c), dk = k ? Math.sqrt(dist2(c.x, c.z, k.x, k.z)) : 99;
   if (k && dk >= 11 && d >= (shop ? 15 : 34)) {
-    const [ax, az, bx, bz] = [W.xs[k.a[0]], W.zs[k.a[1]], W.xs[k.b[0]], W.zs[k.b[1]]], on = ax === bx ? Math.abs(c.x - ax) < 9 && c.z > az - 13 && c.z < bz + 13 : Math.abs(c.z - az) < 9 && c.x > ax - 13 && c.x < bx + 13;
-    if (on) { c.nav = null; shop ? steerTo(c, k.x, k.z, Math.min(17, 6 + dk * .5), dt) : steerTo(c, ax === bx ? k.x : c.x + clamp(k.x - c.x, -30, 30), ax === bx ? c.z + clamp(k.z - c.z, -30, 30) : k.z, Math.min(20 + lv * 2.4, 9 + dk * .35), dt); } else follow(c, dist2(c.x, c.z, ax, az) < dist2(c.x, c.z, bx, bz) ? k.a : k.b, 16 + lv * 2, dt); return;
+    const [ax, az, bx, bz] = [W.xs[k.a[0]], W.zs[k.a[1]], W.xs[k.b[0]], W.zs[k.b[1]]], [x, z] = W.back(c.x, c.z), on = ax === bx ? Math.abs(x - ax) < 9 && z > az - 13 && z < bz + 13 : Math.abs(z - az) < 9 && x > ax - 13 && x < bx + 13;
+    if (on) {   // same street: along it, whichever way that is, to the spot
+      const u = ax === bx ? 1 : 0, there = k.plan[u], here = [x, z][u], up = there >= here, s = Math.abs(there - (u ? up ? az : bz : up ? ax : bx)); c.nav = null;
+      steerTo(c, ...ahead(c, up ? k.a : k.b, up ? k.b : k.a, 0, s), shop ? Math.min(17, 6 + dk * .5) : Math.min(20 + lv * 2.4, 9 + dk * .35), dt);
+    } else follow(c, dist2(c.x, c.z, ...W.node(...k.a)) < dist2(c.x, c.z, ...W.node(...k.b)) ? k.a : k.b, 16 + lv * 2, dt); return;
   }
   if ((d < 15 || (shop && dk < 11)) && pv < 3 && c.air === 0) {   // pull up and get out
     c.ctl = [c.vf > 1 ? -1 : 0, 0, true];
@@ -744,14 +749,14 @@ function policeDrive(c, dt) {
   if (direct) { c.nav = null; const lead = P.car ? clamp(d / 28, 0, .8) : 0; steerTo(c, P.x + (P.car ? P.car.vx * lead : 0), P.z + (P.car ? P.car.vz * lead : 0), P.car ? clamp(pv + (lv < 3 ? clamp((d - 11) * .4, -2, 4) : 4), 9, 16 + lv * 2.4) : Math.min(20, 5 + d * .6), dt); }   // tails Ben at low heat, only rams him higher up
   else {   // take the coast road if that is where Ben went
     // Units only know where Ben was last seen. With nobody there, they cruise about looking.
-    const kx = G.kx ?? P.x, kz = G.kz ?? P.z, p = W.nearRoute(kx, kz), road = p[3], m = [...road.closest(c.x, c.z)], mine = W.nearRoute(c.x, c.z); if (G.t - G.seen > 1 && (c.search || dist2(c.x, c.z, kx, kz) < 900)) { if (!c.search) c.nav = null; c.search = true; follow(c, null, 13, dt); return; } c.search = false;
+    const kx = G.kx ?? P.x, kz = G.kz ?? P.z, p = W.nearRoute(kx, kz), road = p[3], m = road.closest(...W.back(c.x, c.z)), mine = W.nearRoute(c.x, c.z); if (G.t - G.seen > 1 && (c.search || dist2(c.x, c.z, kx, kz) < 900)) { if (!c.search) c.nav = null; c.search = true; follow(c, null, 13, dt); return; } c.search = false;
     if (p[0] < 70 && W.townDist(kx, kz) > 14) {
       if (m[0] < 16) { const dir = Math.sign(p[1] - m[1]) || 1, [x, z] = road.at(m[1] + dir * (12 + speedOf(c) * .7), 1.5, dir); c.nav = null; steerTo(c, x, z, 16 + lv * 2, dt); return; }
-      const e = road.ends[p[1] < road.len / 2 ? 0 : 1].n; if (dist2(c.x, c.z, W.xs[e[0]], W.zs[e[1]]) < 700) { const [x, z] = road.at(p[1] < road.len / 2 ? 26 : road.len - 26); steerTo(c, x, z, 14, dt); return; }
+      const e = road.ends[p[1] < road.len / 2 ? 0 : 1].n; if (dist2(c.x, c.z, ...W.node(...e)) < 700) { const [x, z] = road.at(p[1] < road.len / 2 ? 26 : road.len - 26); steerTo(c, x, z, 14, dt); return; }
       follow(c, e, 16 + lv * 2, dt); return;
     }
     // Stuck out on a shore road Ben has left? Drive to whichever end is nearer him.
-    if (mine[0] < 14 && W.townDist(c.x, c.z) > 14) { const [a, b] = mine[3].ends.map(e => dist2(kx, kz, W.xs[e.n[0]], W.zs[e.n[1]])), dir = a < b ? -1 : 1, [x, z] = mine[3].at(mine[1] + dir * (12 + speedOf(c) * .7), 1.5, dir); c.nav = null; steerTo(c, x, z, 16 + lv * 2, dt); return; }
+    if (mine[0] < 14 && W.townDist(c.x, c.z) > 14) { const [a, b] = mine[3].ends.map(e => dist2(kx, kz, ...W.node(...e.n))), dir = a < b ? -1 : 1, [x, z] = mine[3].at(mine[1] + dir * (12 + speedOf(c) * .7), 1.5, dir); c.nav = null; steerTo(c, x, z, 16 + lv * 2, dt); return; }
     follow(c, W.nearestNode(kx, kz), 16 + lv * 2, dt);
   }
 }
@@ -790,27 +795,27 @@ function hurtHeli(d) { if (heli) { heli.hp -= d; if (heli.hp <= 0) addHeat(.8); 
 // ---------- pickups ----------
 const pickups = [];
 function drop(type, x, z, val, o = {}) { const m = new THREE.Mesh(PICKUP_GEO[type], MAT.vc); m.scale.setScalar(o.scale || (type === 'aviators' ? 1.5 : 1.7)); scene.add(m); const p = { type, x, z, val, m, t: o.fixed ? 1e9 : 40, ...o, y: W.ground(x, z, o.y ?? (o.fixed ? W.terrain(x, z) : P.y) + 1) }; pickups.push(p); return p; }
-const free = (x, z) => { let ok = W.terrain(x, z) > W.SEA + .1; W.near(x, z, .7, b => { if (x > b.x0 - .6 && x < b.x1 + .6 && z > b.z0 - .6 && z < b.z1 + .6 && b.top > W.terrain(x, z) + .6 && b.y0 < W.terrain(x, z) + 1.5) ok = false; }); return ok; };
+const free = (x, z) => { let ok = W.terrain(x, z) > W.SEA + .1; W.near(x, z, .7, b => { if (W.touch(b, x, z)[0] < .6 && b.top > W.terrain(x, z) + .6 && b.y0 < W.terrain(x, z) + 1.5) ok = false; }); return ok; };
 for (const [t, x, z, y] of W.pickupSpots) drop(t, x, z, 0, { fixed: true, y });
 // Spare aviators: 36 of the hiding places, as far apart as they will go.
-const AVI = (() => { const l = W.spots.filter(s => s[2] != null || free(s[0], s[1])), o = [l.shift()], d = l.map(() => 1e9); while (o.length < 36 && l.length) { let b = 0; l.forEach((s, i) => { d[i] = Math.min(d[i], dist2(s[0], s[1], o[o.length - 1][0], o[o.length - 1][1])); if (d[i] > d[b]) b = i; }); o.push(l.splice(b, 1)[0]); d.splice(b, 1); } return o; })();
+const AVI = (() => { const l = W.spots.filter(s => s[2] != null || free(s[0], s[1])), o = [l.shift()], d = l.map(() => 1e9); while (o.length < 36 && l.length) { let b = 0; l.forEach((s, i) => { d[i] = Math.min(d[i], dist2(s[3], s[4], o[o.length - 1][3], o[o.length - 1][4])); if (d[i] > d[b]) b = i; }); o.push(l.splice(b, 1)[0]); d.splice(b, 1); } return o; })();
 AVI.forEach(([x, z, y], i) => { if (!G.found.includes(i)) drop('aviators', x, z, i, { fixed: true, y: y != null ? y + .3 : undefined, id: i }); });
 const STAND = W.places.guns;
-Object.keys(WEAPONS).slice(1).forEach((t, i) => { const p = drop(t, STAND.x + (2.5 - i) * 1.15, STAND.z + .3, 0, { fixed: true, price: WEAPONS[t].price, scale: t === 'launcher' ? 1.1 : t.length > 7 || t === 'pistol' ? 2.3 : 1.6 }); p.y = STAND.y + .72; });
+Object.keys(WEAPONS).slice(1).forEach((t, i) => { const p = drop(t, ...STAND.at((2.5 - i) * 1.15, .3), 0, { fixed: true, price: WEAPONS[t].price, scale: t === 'launcher' ? 1.1 : t.length > 7 || t === 'pistol' ? 2.3 : 1.6 }); p.y = STAND.y + .72; });
 const offerOf = p => { if (p.deal) return p; const w = WEAPONS[p.type], own = P.ammo[p.type] > 0; return { label: own ? `${w.name} rounds` : w.name, cost: own ? Math.round(p.price * .3 / 5) * 5 : p.price, full: P.ammo[p.type] >= w.ammo * 4 }; };
 function buy(p) {
   if (p.deal) return p.act();
   const o = offerOf(p), w = WEAPONS[p.type]; if (o.full) return toast('You can\'t carry any more of those.'); if (G.cash < o.cost) return toast(`You're $${o.cost - G.cash} short.`);
   G.cash -= o.cost; const had = P.ammo[p.type] || 0; P.ammo[p.type] = Math.min(w.ammo * 4, had + w.ammo); if (!had) setWeapon(p.type); AUDIO.cash(); AUDIO.pick(); toast(`${w.name}: ${P.ammo[p.type]} rounds`); save();
 }
-const vendor = makeHuman({ ...pick(PEOPLE), hat: 0x5a6b3f, jacket: 0x6d7a4c, open: null, skirt: null }); vendor.prop = null; if (vendor.held) vendor.held.visible = false; vendor.root.position.set(STAND.x, STAND.y, STAND.z + 1.4); vendor.root.rotation.y = Math.PI; scene.add(vendor.root);
+const vendor = makeHuman({ ...pick(PEOPLE), hat: 0x5a6b3f, jacket: 0x6d7a4c, open: null, skirt: null }); vendor.prop = null; if (vendor.held) vendor.held.visible = false; const SELLER = STAND.at(0, 1.4); vendor.root.position.set(SELLER[0], STAND.y, SELLER[1]); vendor.root.rotation.y = STAND.yaw; scene.add(vendor.root);
 {
   const t = canvasTex(256, 40, g => { g.fillStyle = '#2d3a24'; g.fillRect(0, 0, 256, 40); g.fillStyle = '#f1e6c8'; g.font = '800 30px "Saira Extra Condensed",Impact,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('VESPER SURPLUS', 128, 21, 236); });
   const m = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 1), new THREE.MeshBasicMaterial({ map: t })); m.rotation.y = Math.PI; m.position.set(STAND.x, STAND.y + 2.95, STAND.z - .56); scene.add(m);
 }
 function updatePickups(dt) {
   G.offer = null; let od = 2.2; const near = dist2(P.x, P.z, STAND.x, STAND.z);
-  if (near < 3600) poseHuman(vendor, { speed: 0, fold: near > 20, look: near < 60 ? clamp(angDiff(Math.PI, Math.atan2(P.x - STAND.x, P.z - STAND.z - 1.4)), -1, 1) : 0 }, dt);
+  if (near < 3600) poseHuman(vendor, { speed: 0, fold: near > 20, look: near < 60 ? clamp(angDiff(STAND.yaw, Math.atan2(P.x - SELLER[0], P.z - SELLER[1])), -1, 1) : 0 }, dt);
   for (let i = pickups.length - 1; i >= 0; i--) {
     const p = pickups[i]; if (p.wait > 0) { p.wait -= dt; p.m.visible = p.wait <= 0; continue; } if (p.t < 1e8) p.t -= dt;
     const d = dist2(p.x, p.z, P.x, P.z); p.m.visible = d < 120 * 120; p.m.position.set(p.x, p.y + .75 + Math.sin(G.t * 2.4 + i) * .1, p.z); p.m.rotation.y = p.price ? Math.sin(G.t * .8 + i) * .35 : G.t * 2; p.m.rotation.z = p.price ? Math.PI / 2 : 0; p.m.rotation.x = p.type === 'aviators' || p.type === 'cash' || p.type === 'coffee' ? 0 : p.price ? -Math.PI / 2 : -1.2;
@@ -864,7 +869,7 @@ function sitIn(c, wire) {
 function exitCar(forced) {
   const c = P.car; if (!c) return; P.wire = null; const v = speedOf(c), s = c.s.W / 2 + .55, lx = Math.cos(c.yaw), lz = -Math.sin(c.yaw); P.car = null; if (c.driver === 'player') c.driver = null; c.ctl = [0, 0, false];
   const spots = [[1, s], [-1, s], [0, c.s.L / 2 + .7]].map(([k, d]) => k ? [c.x + lx * k * d, c.z + lz * k * d] : [c.x - Math.sin(c.yaw) * d, c.z - Math.cos(c.yaw) * d]);
-  const ok = spots.find(([x, z]) => { let f = true; W.near(x, z, .35, b => { if (!b.r && c.y + .6 < W.topAt(b, clamp(x, b.x0, b.x1), clamp(z, b.z0, b.z1)) && c.y + 1.6 > b.y0 && x > b.x0 - .3 && x < b.x1 + .3 && z > b.z0 - .3 && z < b.z1 + .3) f = false; }); return f; }), roof = !ok; if (roof) { P.x = c.x; P.z = c.z; } else { P.x = ok[0]; P.z = ok[1]; } if (roof) P.y = c.y + c.s.H; else P.y = Math.max(c.y, W.ground(P.x, P.z, c.y + .5)); P.yaw = c.yaw; P.h.root.visible = true; if (held) held.visible = true; P.sp = 0; P.vy = 0;
+  const ok = spots.find(([x, z]) => { let f = true; W.near(x, z, .35, b => { const [d, , , t] = W.touch(b, x, z); if (!b.r && d < .3 && c.y + .6 < t && c.y + 1.6 > b.y0) f = false; }); return f; }), roof = !ok; if (roof) { P.x = c.x; P.z = c.z; } else { P.x = ok[0]; P.z = ok[1]; } if (roof) P.y = c.y + c.s.H; else P.y = Math.max(c.y, W.ground(P.x, P.z, c.y + .5)); P.yaw = c.yaw; P.h.root.visible = true; if (held) held.visible = true; P.sp = 0; P.vy = 0;
   if (!forced && v < 2.5 && !roof) { const side = ok === spots[0] ? 1 : ok === spots[1] ? -1 : 0; if (side) { P.enter = { c, t: 0, side, out: true, from: [P.x, P.y, P.z], yaw: c.yaw - side * Math.PI / 2 + side * Math.PI }; if (held) held.visible = false; openDoor(c, side, .95); } }
   AUDIO.engineOff(); AUDIO.radioOn(false); if (!forced) AUDIO.door(); if (v > 7 && !forced) { knockPlayer(c.vx * .7, c.vz * .7); hurtPlayer((v - 7) * 1.1); }
   if (FARE.ped && FARE.state === 'ride') endFare('Fare abandoned.');
@@ -994,7 +999,7 @@ function updateFare(dt) {
   if (FARE.state === 'idle' && FARE.t <= 0) { const l = peds.filter(p => p.state === 'walk' && p.kind === 'civ' && dist2(p.x, p.z, P.x, P.z) > 900 && dist2(p.x, p.z, P.x, P.z) < 110 * 110); if (l.length) { FARE.ped = pick(l); FARE.ped.state = 'hail'; FARE.state = 'hail'; toast('Someone wants a taxi. Follow the yellow marker.'); } else FARE.t = 2; }
   if (FARE.state === 'hail') {
     const p = FARE.ped; if (p.gone || p.state !== 'hail') { endFare(); return; } FARE.to = [p.x, p.z, p.y];
-    if (dist2(p.x, p.z, P.x, P.z) < 60 && P.sp < 1.5) { removePed(p); let n = null; const here = W.townAt(P.x, P.z, 60), away = Math.random() < .3; for (let k = 0; k < 400; k++) { const m = [Math.floor(rand(0, W.NX)), Math.floor(rand(0, W.NZ))], t = W.nodeTown(...m), q = t ? dist2(W.xs[m[0]], W.zs[m[1]], P.x, P.z) : 0; if (!t || q < 160 * 160) continue; n = m; if ((away || !here ? t !== here : t === here) && q < 900 * 900) break; } const d = pick(W.exits(...n).filter(d => !W.isHwy(n[0], n[1], d))), q = laneOf(n[0], n[1], d, 30, 4.6); FARE.to = [...q, W.terrain(...q)]; FARE.dist = Math.sqrt(dist2(...q, P.x, P.z)); FARE.t = FARE.dist / 9 + 14; FARE.state = 'ride'; toast(`${W.zoneName(...q)}, please.`); AUDIO.door(); }
+    if (dist2(p.x, p.z, P.x, P.z) < 60 && P.sp < 1.5) { removePed(p); let n = null; const here = W.townAt(P.x, P.z, 60), away = Math.random() < .3; for (let k = 0; k < 400; k++) { const m = [Math.floor(rand(0, W.NX)), Math.floor(rand(0, W.NZ))], t = W.nodeTown(...m), q = t ? dist2(...W.node(...m), P.x, P.z) : 0; if (!t || q < 160 * 160) continue; n = m; if ((away || !here ? t !== here : t === here) && q < 900 * 900) break; } const d = pick(W.exits(...n).filter(d => !W.isHwy(n[0], n[1], d))), q = laneOf(n[0], n[1], d, 30, 4.6).slice(0, 2); FARE.to = [...q, W.terrain(...q)]; FARE.dist = Math.sqrt(dist2(...q, P.x, P.z)); FARE.t = FARE.dist / 9 + 14; FARE.state = 'ride'; toast(`${W.zoneName(...q)}, please.`); AUDIO.door(); }
   } else if (FARE.state === 'ride') {
     if (dist2(FARE.to[0], FARE.to[1], P.x, P.z) < 45 && P.sp < 1.5) { const tip = Math.max(0, Math.round(FARE.t)), pay = Math.round(FARE.dist / 6) + tip; G.cash += pay; AUDIO.cash(); const q = spawnPed(P.x + Math.cos(c.yaw) * 2, P.z - Math.sin(c.yaw) * 2, 'walk'); q.state = 'walk'; FARE.ped = null; endFare(`Fare $${pay - tip}, tip $${tip}.`); save(); }
     else if (FARE.t < 0) endFare('Too slow. They walked.');

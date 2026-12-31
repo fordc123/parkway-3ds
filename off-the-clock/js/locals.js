@@ -68,12 +68,12 @@ function hustle() {
 }
 function updateLocals(dt) {
   hustle();
-  JET.t = (JET.t + dt) % JET_LAP; const s = flyJet(JET.t), d = s ? dist2(s.x, JET.z, P.x, P.z) : 1e9; JET.on = !!s && d < 900 * 900; JET.m.visible = JET.on; if (!JET.on) return;
-  Object.assign(JET, s); JET.y += .04; JET.m.position.set(JET.x, JET.y, JET.z); JET.m.rotation.set(-JET.pitch, JET.yaw, 0);
-  if (JET.y > 9 || d > 170 * 170) return; const fx = Math.sin(JET.yaw), fz = Math.cos(JET.yaw), dir = Math.sin(JET.yaw) * JET.v;
+  JET.t = (JET.t + dt) % JET_LAP; const s = flyJet(JET.t), at = s && W.RUNWAY.at(s.x, W.RUNWAY.z), d = s ? dist2(...at, P.x, P.z) : 1e9; JET.on = !!s && d < 900 * 900; JET.m.visible = JET.on; if (!JET.on) return;
+  Object.assign(JET, s); [JET.x, JET.z] = at; JET.yaw += W.RUNWAY.f.turn; JET.y += .04; JET.m.position.set(JET.x, JET.y, JET.z); JET.m.rotation.set(-JET.pitch, JET.yaw, 0);
+  if (JET.y > 9 || d > 170 * 170) return; const fx = Math.sin(JET.yaw), fz = Math.cos(JET.yaw), go = [fx * JET.v, fz * JET.v];
   const struck = (o, r) => { const dx = o.x - JET.x, dz = o.z - JET.z, f = dx * fx + dz * fz, q = -dx * fz + dz * fx; return o.y < JET.y + 5 && ((Math.abs(q) < 1.9 + r && Math.abs(f) < 17 + r) || (Math.abs(Math.abs(q) - 5.6) < .9 + r && f > -.5 - r && f < 4 + r)) ? [f, q] : null; };
   const shove = (o, h, r) => { const k = Math.sign(h[1]) || 1, e = k * (2 + r) - h[1]; if (Math.abs(h[1]) < 2 + r) { o.x += -fz * e; o.z += fx * e; } };
-  if (!P.car && P.down <= 0) { const h = struck(P, .4); if (h) { if (JET.v > 5) { knockPlayer(dir * .5, rand(-4, 4)); hurtPlayer(JET.v * 1.6); AUDIO.crash(.6, P.x, P.z); } shove(P, h, .4); } }
-  for (const c of cars) { const h = struck(c, 1); if (!h) continue; if (JET.v > 5 && !(c.jetT > G.t)) { c.jetT = G.t + 1; disturb(c, 9); c.awake = true; c.vx += dir * .6; c.vz += rand(-7, 7); c.vy = 4; c.yawV += rand(-4, 4); c.hp -= JET.v; AUDIO.crash(1, c.x, c.z); G.shake = Math.max(G.shake, .4); } shove(c, h, 1); }
-  for (const p of peds) if (!p.dead && p.state !== 'down' && JET.v > 5 && struck(p, .4)) hitPed(p, 90, dir * .5, rand(-3, 3), 'jet', true, {});
+  if (!P.car && P.down <= 0) { const h = struck(P, .4); if (h) { if (JET.v > 5) { knockPlayer(go[0] * .5 + rand(-4, 4) * fz, go[1] * .5 - rand(-4, 4) * fx); hurtPlayer(JET.v * 1.6); AUDIO.crash(.6, P.x, P.z); } shove(P, h, .4); } }
+  for (const c of cars) { const h = struck(c, 1); if (!h) continue; if (JET.v > 5 && !(c.jetT > G.t)) { c.jetT = G.t + 1; disturb(c, 9); c.awake = true; c.vx += go[0] * .6 + rand(-7, 7) * fz; c.vz += go[1] * .6 - rand(-7, 7) * fx; c.vy = 4; c.yawV += rand(-4, 4); c.hp -= JET.v; AUDIO.crash(1, c.x, c.z); G.shake = Math.max(G.shake, .4); } shove(c, h, 1); }
+  for (const p of peds) if (!p.dead && p.state !== 'down' && JET.v > 5 && struck(p, .4)) hitPed(p, 90, go[0] * .5, go[1] * .5 + rand(-3, 3), 'jet', true, {});
 }
